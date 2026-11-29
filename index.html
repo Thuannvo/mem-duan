@@ -140,8 +140,22 @@ function veDangNhap(thongBao){
   $('#f').addEventListener('submit', async ev=>{
     ev.preventDefault();
     const b=$('#bao'); b.style.color='var(--mem-muted)'; b.textContent='Đang kiểm tra…';
-    const {error} = await sb.auth.signInWithPassword({email:$('#em').value.trim(), password:$('#mk').value});
-    if(error){ b.style.color='var(--mem-danger)'; b.textContent='Sai email hoặc mật khẩu.'; return; }
+    b.style.color='var(--mem-danger)';
+    let res;
+    try{
+      res = await sb.auth.signInWithPassword({email:$('#em').value.trim(), password:$('#mk').value});
+    }catch(err){
+      b.textContent='Không gọi được máy chủ. Hãy mở trang bằng link https://thuannvo.github.io/mem-duan/ trên trình duyệt, đừng mở file rời. ('+(err.message||err)+')';
+      return;
+    }
+    if(res.error){
+      const m = res.error.message || '';
+      if(/invalid login credentials/i.test(m)) b.textContent='Sai email hoặc mật khẩu. Đổi lại mật khẩu trong Supabase → Authentication nếu quên.';
+      else if(/email not confirmed/i.test(m)) b.textContent='Tài khoản chưa xác nhận email. Vào Supabase → Authentication bật Auto Confirm cho tài khoản này.';
+      else if(/failed to fetch|network/i.test(m)) b.textContent='Không nối được Supabase. Mở trang bằng link https://thuannvo.github.io/mem-duan/, đừng mở file rời.';
+      else b.textContent='Không đăng nhập được: '+m+' (mã '+(res.error.status||'?')+')';
+      return;
+    }
     khoiDong();
   });
 }
