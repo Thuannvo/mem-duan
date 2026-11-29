@@ -395,7 +395,8 @@ const gio = d => d ? String(d.getHours()).padStart(2,'0')+':'+String(d.getMinute
 const head = (k,t,s,act='') => `<div class="head"><div><div class="kicker">${k}</div><h1>${t}</h1>${s?`<div class="sub">${s}</div>`:''}</div>${act?`<div class="row">${act}</div>`:''}</div>`;
 const tre = v => MO.includes(v.trang_thai) && v.han_xong && v.han_xong < hnay();
 
-let S = {me:null, viec:[], du_an:[], nguoi:[], mang:[], view:'tong-quan', loc:{tt:'mo',nhom:'',nguoi:'',q:''}, thang:new Date(), nhat_ky:[], luc:null, mo:{}};
+let S = {me:null, viec:[], du_an:[], nguoi:[], mang:[], view:'tong-quan', loc:{tt:'mo',nhom:'',nguoi:'',q:''}, thang:new Date(), nhat_ky:[], luc:null, mo:{},
+  dt:[], ngay:[], chiso:[], ghichu:[], mt:[], gio:[], gioTh:null, thangSo:null};
 
 function toast(msg){
   const el=document.createElement('div'); el.className='toast'; el.textContent=msg;
@@ -440,16 +441,22 @@ function veDangNhap(thongBao){
 async function taiDuLieu(){
   const {data:{user}} = await sb.auth.getUser();
   if(!user) return false;
-  const [me, viec, du_an, nguoi, mang] = await Promise.all([
+  const [me, viec, du_an, nguoi, mang, dt, ngayB, chiso, ghichu, mt] = await Promise.all([
     sb.from('nguoi_dung').select('*').eq('id',user.id).maybeSingle(),
     sb.from('viec').select('*').order('han_xong',{ascending:true}),
     sb.from('du_an').select('*').order('id'),
     sb.from('nguoi_dung').select('id,ho_ten,email,vai,bo_phan,chi_nhanh,dang_lam').order('ho_ten'),
-    sb.from('mang').select('*').order('thu_tu')
+    sb.from('mang').select('*').order('thu_tu'),
+    sb.from('doanh_thu').select('ngay,kenh,tien_tr').order('ngay'),
+    sb.from('ngay').select('*').order('ngay'),
+    sb.from('chi_so').select('*').order('ngay'),
+    sb.from('ghi_chu_ngay').select('*').order('ngay'),
+    sb.from('muc_tieu').select('*')
   ]);
   if(me.error) throw me.error;
   S.me = me.data || {id:user.id, ho_ten:user.email, email:user.email, vai:'nhan_vien'};
   S.viec = viec.data || []; S.du_an = du_an.data || []; S.nguoi = nguoi.data || []; S.mang = mang.data || [];
+  S.dt = dt.data || []; S.ngay = ngayB.data || []; S.chiso = chiso.data || []; S.ghichu = ghichu.data || []; S.mt = mt.data || [];
   if(S.me.vai==='chu'){
     const nk = await sb.from('nhat_ky_sua').select('*').order('luc',{ascending:false}).limit(120);
     S.nhat_ky = nk.data || [];
@@ -466,6 +473,11 @@ function batRealtime(){
     .on('postgres_changes',{event:'*',schema:'public',table:'viec'},()=>lamMoi(true))
     .on('postgres_changes',{event:'*',schema:'public',table:'du_an'},()=>lamMoi(true))
     .on('postgres_changes',{event:'*',schema:'public',table:'mang'},()=>lamMoi(true))
+    .on('postgres_changes',{event:'*',schema:'public',table:'doanh_thu'},()=>lamMoi(true))
+    .on('postgres_changes',{event:'*',schema:'public',table:'ngay'},()=>lamMoi(true))
+    .on('postgres_changes',{event:'*',schema:'public',table:'chi_so'},()=>lamMoi(true))
+    .on('postgres_changes',{event:'*',schema:'public',table:'ghi_chu_ngay'},()=>lamMoi(true))
+    .on('postgres_changes',{event:'*',schema:'public',table:'muc_tieu'},()=>lamMoi(true))
     .subscribe();
 }
 
@@ -533,6 +545,117 @@ function veKhung(){
   (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,viec:veViec, du_an:veDuAn, mang:veMang, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
 }
 
+/* ============ SỐ: CÔNG CỤ CHUNG ============ */
+const KENH = {onsite:'Tại chỗ', takeaway:'Mang về + hotline', grab:'Grab', shopee:'ShopeeFood', others:'BeFood + Xanh SM', b2b:'B2B'};
+const CN = ['Cửu Long','Thảo Điền','Nguyễn Trãi'];
+const tr1 = n => (Math.round(Number(n||0)*10)/10).toLocaleString('vi-VN',{minimumFractionDigits:1,maximumFractionDigits:1});
+const tr0 = n => Math.round(Number(n||0)).toLocaleString('vi-VN');
+const pc1 = p => (p===null||p===undefined||!isFinite(p)) ? '—' : (Math.round(p*10)/10).toLocaleString('vi-VN')+'%';
+const denP = p => (p===null||p===undefined||!isFinite(p)) ? 'mute' : p>=100 ? 'ok' : p>=95 ? 'warn' : 'bad';
+const thCua = d => (d||'').slice(0,7);
+const tenTh = t => t ? 'T'+Number(t.slice(5,7))+'/'+t.slice(0,4) : '';
+const soNgay = (a,b) => Math.round((new Date(b)-new Date(a))/864e5);
+const coSo = () => (S.ngay||[]).length>0 || (S.dt||[]).length>0;
+const cacThang = () => [...new Set((S.ngay||[]).map(n=>thCua(n.ngay)))].sort();
+const thangMoi = () => { const c=cacThang(); return c.length?c[c.length-1]:hnay().slice(0,7); };
+
+function soThang(th){
+  const ngayT = (S.ngay||[]).filter(n=>thCua(n.ngay)===th).sort((a,b)=>a.ngay<b.ngay?-1:1);
+  const dtT   = (S.dt||[]).filter(r=>thCua(r.ngay)===th);
+  const mtT   = (S.mt||[]).filter(m=>m.thang===th);
+  const lay = (loai,khoa)=>{ const x=mtT.find(m=>m.loai===loai&&m.khoa===khoa); return x?Number(x.gia_tri_tr):null; };
+
+  const banDuoc = ngayT.filter(n=>n.trang_thai==='ok');
+  const nghi    = ngayT.filter(n=>n.trang_thai!=='ok');
+  const tong = dtT.reduce((s,r)=>s+Number(r.tien_tr||0),0);
+  const bill = banDuoc.reduce((s,n)=>s+Number(n.bill||0),0);
+
+  const theoKenh={}; Object.keys(KENH).forEach(k=>theoKenh[k]=0);
+  dtT.forEach(r=>{ if(theoKenh[r.kenh]===undefined) theoKenh[r.kenh]=0; theoKenh[r.kenh]+=Number(r.tien_tr||0); });
+
+  const theoCN={}; CN.forEach(c=>theoCN[c]={le:0,tong:0});
+  banDuoc.forEach(n=>CN.forEach(c=>{
+    theoCN[c].le   += Number((n.chi_nhanh_le_vnd||{})[c]||0)/1e6;
+    theoCN[c].tong += Number((n.chi_nhanh_vnd||{})[c]||0)/1e6;
+  }));
+
+  const ngayTien={}; dtT.forEach(r=>{ ngayTien[r.ngay]=(ngayTien[r.ngay]||0)+Number(r.tien_tr||0); });
+  const cuoi = banDuoc.length ? banDuoc[banDuoc.length-1] : null;
+
+  const mocs = mtT.filter(m=>m.loai==='moc').map(m=>({d:m.khoa, v:Number(m.gia_tri_tr)})).sort((a,b)=>a.d<b.d?-1:1);
+  const dauThang = th+'-01';
+  const truocThang = new Date(new Date(dauThang)-864e5).toISOString().slice(0,10);
+  function canToi(d){
+    if(!mocs.length || !d) return null;
+    if(d>=mocs[mocs.length-1].d) return mocs[mocs.length-1].v;
+    let tr={d:truocThang, v:0};
+    for(const m of mocs){
+      if(d<=m.d){ const a=soNgay(tr.d,d), b=soNgay(tr.d,m.d); return b>0 ? tr.v+(m.v-tr.v)*a/b : m.v; }
+      tr=m;
+    }
+    return null;
+  }
+
+  const target = lay('thang','tong');
+  const san    = lay('thang','san_hoa_von');
+  let soNgayBan = lay('thang','so_ngay_ban');
+  if(soNgayBan===null){
+    const trongThang = new Date(Number(th.slice(0,4)), Number(th.slice(5,7)), 0).getDate();
+    soNgayBan = trongThang - nghi.length;
+  }
+  const conLai = Math.max(0, soNgayBan - banDuoc.length);
+  const bay = banDuoc.slice(-7);
+  const tb7 = bay.length ? bay.reduce((s,n)=>s+(ngayTien[n.ngay]||0),0)/bay.length : 0;
+  const duPhong = banDuoc.length ? tong + tb7*conLai : null;
+
+  const can = cuoi ? canToi(cuoi.ngay) : null;
+  return {
+    th, ngayT, dtT, mtT, lay, banDuoc, nghi, tong, bill, theoKenh, theoCN, ngayTien, cuoi,
+    target, san, soNgayBan, conLai, tb7, duPhong, can,
+    nhip: banDuoc.length ? tong/banDuoc.length : null,
+    tienMoiBill: bill>0 ? tong*1e6/bill : null,
+    phanTram: can ? tong/can*100 : null
+  };
+}
+
+function khoiSo(s){
+  if(!s || !s.banDuoc.length) return '';
+  const d = denP(s.phanTram);
+  const dpD = (s.duPhong!==null && s.target) ? denP(s.duPhong/s.target*100) : 'mute';
+  return `
+  <div class="stats">
+    <div class="card stat hero">
+      <div class="lb">Cộng dồn ${tenTh(s.th)} · ${s.banDuoc.length} ngày bán</div>
+      <div class="v">${tr1(s.tong)} <small>tr</small></div>
+      <div class="c">${s.can?`Cần tới ${dmy(s.cuoi.ngay)}: ${tr1(s.can)} tr · <b>${pc1(s.phanTram)}</b>`:'Chưa có mốc cộng dồn cho tháng này'}</div>
+    </div>
+    <div class="card stat">
+      <div class="lb">Ngày gần nhất · ${dmy(s.cuoi.ngay)}</div>
+      <div class="v">${tr1(s.ngayTien[s.cuoi.ngay]||0)} <small>tr</small></div>
+      <div class="c">${tr0(s.cuoi.bill)} bill · ${s.cuoi.bill?tr0((s.ngayTien[s.cuoi.ngay]||0)*1e6/s.cuoi.bill):'—'}đ mỗi bill</div>
+    </div>
+    <div class="card stat">
+      <div class="lb">Trung bình mỗi ngày bán</div>
+      <div class="v">${tr1(s.nhip)} <small>tr</small></div>
+      <div class="c">${s.target&&s.soNgayBan?`Mức cần: ${tr1(s.target/s.soNgayBan)} tr mỗi ngày`:'Chưa có target tháng'}</div>
+    </div>
+    <div class="card stat">
+      <div class="lb">Dự phóng cuối tháng</div>
+      <div class="v ${dpD}">${s.duPhong===null?'—':tr1(s.duPhong)} <small>tr</small></div>
+      <div class="c">${s.duPhong===null?'Chưa đủ số':`Theo trung bình 7 ngày bán gần nhất, còn ${s.conLai} ngày bán${s.target?` · ${pc1(s.duPhong/s.target*100)} target`:''}${s.san?` · ${s.duPhong>=s.san?'trên':'dưới'} sàn hoà vốn ${tr1(Math.abs(s.duPhong-s.san))} tr`:''}`}</div>
+    </div>
+  </div>
+  <span class="dot ${d}" hidden></span>`;
+}
+
+function hangBar(ten, da, dich, phu){
+  const p = dich ? da/dich*100 : null;
+  const w = dich ? Math.min(100, Math.max(0, da/dich*100)) : 0;
+  return `<div class="hb"><div class="l">${esc(ten)}</div>
+    <div class="b"><i style="width:${w}%"></i></div>
+    <div class="v"><b>${tr1(da)}</b>${dich?` / ${tr1(dich)} tr · <span class="${denP(p)}">${pc1(p)}</span>`:' tr'}${phu?` · ${phu}`:''}</div></div>`;
+}
+
 /* ============ TỔNG QUAN ============ */
 function veTongQuan(){
   const mo=S.viec.filter(v=>MO.includes(v.trang_thai));
@@ -540,9 +663,17 @@ function veTongQuan(){
   const sapToi=mo.filter(v=>tuan.includes(v.han_xong));
   const chay=S.du_an.filter(p=>p.trang_thai==='dang_chay');
   const den=m=>m.den==='ok'?'ok':m.den==='warn'?'warn':m.den==='bad'?'bad':'mute';
+  const coTien = coSo();
+  const s = coTien ? soThang(thangMoi()) : null;
   $('#main').innerHTML=`
   <div class="view">
-  ${head('Tổng quan','Hôm nay '+dmy(hnay()),'Việc, dự án và đèn từng mảng, lấy lúc '+gio(S.luc)+'. Số doanh thu chưa chuyển sang web — xem mục Doanh thu.')}
+  ${head('Tổng quan','Hôm nay '+dmy(hnay()), (coTien?'Số bán, việc, dự án và đèn từng mảng':'Việc, dự án và đèn từng mảng')+', lấy lúc '+gio(S.luc)+'.'+(coTien?' Số D5 sơ bộ, chưa đối soát kế toán.':''))}
+  ${coTien && s ? khoiSo(s) : ''}
+  ${coTien && s ? `<div class="card">
+    <div class="card-h"><div><h2>Kênh bán ${tenTh(s.th)}</h2><p>Đã có so với target cả tháng.</p></div>
+      <a class="btn sm" href="#doanh-thu" data-v="doanh-thu">Xem Doanh thu</a></div>
+    <div class="hbar">${Object.keys(KENH).map(k=>hangBar(KENH[k], s.theoKenh[k]||0, s.lay('kenh',k))).join('')}</div>
+  </div>` : ''}
   <div class="card ov-hero">
     <div class="ov-top">
       <div><div class="ov-lb">Việc đang mở</div><div class="ov-big">${num(mo.length)} <small>việc</small></div></div>
@@ -552,7 +683,7 @@ function veTongQuan(){
         <div><div class="ov-lb">Dự án đang chạy</div><b>${num(chay.length)}</b></div>
       </div>
     </div>
-    <div class="ov-note">Số việc lấy thẳng từ Supabase, mọi máy thấy cùng một số, không cần Claude.</div>
+    <div class="ov-note">Số lấy thẳng từ Supabase, mọi máy thấy cùng một số, không cần Claude.</div>
   </div>
   <div class="grid2">
     <div class="card">
@@ -572,20 +703,119 @@ function veTongQuan(){
       :`<div class="empty"><b>Chưa có mảng nào</b>Mục Mảng chỉ mở cho Chủ và Quản lý.</div>`}
     </div>
   </div>
-  <div class="foot">Việc và dự án lưu ở Supabase, tự cập nhật ngay khi có người sửa. Số doanh thu D5 chưa chuyển sang web.</div>
+  <div class="foot">${coTien?'Số bán, việc và dự án đều lưu ở Supabase, tự cập nhật ngay khi có người sửa.':'Việc và dự án lưu ở Supabase. Tài khoản của bạn không xem được số tiền.'}</div>
   </div>`;
   $$('#main .item[data-id]').forEach(el=>el.addEventListener('click',()=>formViec(S.viec.find(v=>v.id===el.dataset.id))));
+  const lk=$('#main a[data-v]'); if(lk) lk.addEventListener('click',e=>{e.preventDefault();S.view='doanh-thu';veKhung();window.scrollTo(0,0);});
 }
 
-/* ============ DOANH THU (chưa có bảng số) ============ */
+/* ============ DOANH THU ============ */
+async function taiGio(th){
+  if(S.gioTh===th) return;
+  const r = await sb.from('gio').select('*').gte('ngay',th+'-01').lte('ngay',th+'-31').order('ngay');
+  S.gio = r.data||[]; S.gioTh = th;
+}
+
 function veDoanhThu(){
+  if(!coSo()){
+    $('#main').innerHTML=`<div class="view">${head('Số','Doanh thu','')}
+    <div class="card"><div class="empty"><b>Tài khoản của bạn không xem được số tiền</b>
+      Mục Doanh thu chỉ mở cho Chủ và Quản lý.</div></div></div>`;
+    return;
+  }
+  const ths = cacThang();
+  if(!S.thangSo || !ths.includes(S.thangSo)) S.thangSo = thangMoi();
+  const s = soThang(S.thangSo);
+  const ghiChu = {};
+  (S.ghichu||[]).forEach(g=>{ (ghiChu[g.ngay]=ghiChu[g.ngay]||[]).push((g.chi_nhanh?g.chi_nhanh+': ':'')+(g.loai==='closed'?'nghỉ bán':g.loai==='half'?'bán nửa buổi':g.loai)+(g.ghi_chu?' — '+g.ghi_chu:'')); });
+  const dsNgay = [...s.ngayT].sort((a,b)=>a.ngay<b.ngay?1:-1);
+  const chiSoCuoi = s.cuoi ? (S.chiso||[]).filter(c=>c.ngay===s.cuoi.ngay) : [];
+  const tenCS = {nt:'Bill Nguyễn Trãi', grab:'Bill Grab', shopee:'Bill Shopee', takeaway:'Bill mang về'};
+
   $('#main').innerHTML=`
   <div class="view">
-  ${head('Số','Doanh thu','Số D5 iPOS theo ngày, kênh, chi nhánh và khung giờ.')}
-  <div class="card"><div class="empty"><b>Chưa chuyển số sang web</b>
-    Bảng số (doanh thu theo ngày, kênh, chi nhánh, khung giờ) chưa dựng trong Supabase, nên trang chưa có số để hiện.
-    Không điền số giả: chỗ này để trống cho tới khi bảng số chạy và việc sáng 8:50 ghi thẳng vào đây.</div></div>
+  ${head('Số','Doanh thu','Số D5 iPOS theo ngày, kênh, chi nhánh và khung giờ. Sơ bộ, chưa đối soát kế toán.',
+    ths.length>1?`<div class="seg" id="segTh">${ths.map(t=>`<button type="button" data-t="${t}" class="${t===S.thangSo?'on':''}">${tenTh(t)}</button>`).join('')}</div>`:'')}
+
+  ${khoiSo(s)}
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-h"><div><h2>Theo kênh</h2><p>Đã có so với target cả tháng ${tenTh(s.th)}.</p></div></div>
+      <div class="hbar">${Object.keys(KENH).map(k=>hangBar(KENH[k], s.theoKenh[k]||0, s.lay('kenh',k))).join('')}</div>
+      ${s.lay('kenh','ngoai_d5')?`<p class="note" style="margin:12px 0 0">Ngoài bảng này còn ${tr1(s.lay('kenh','ngoai_d5'))} tr hộp quà bán lẻ 20/11 — không đi qua D5 nên không hiện ở đây.</p>`:''}
+    </div>
+    <div class="card">
+      <div class="card-h"><div><h2>Theo chi nhánh</h2><p>Khách lẻ, đã trừ B2B ra.</p></div></div>
+      <div class="hbar">${CN.map(c=>hangBar(c, s.theoCN[c].le, s.lay('chi_nhanh',c), s.theoCN[c].tong>s.theoCN[c].le?`kể cả B2B ${tr1(s.theoCN[c].tong)} tr`:'')).join('')}</div>
+      <p class="note" style="margin:12px 0 0">B2B ghi theo chi nhánh nhận đơn nên cột "kể cả B2B" không phải sức bán của quán đó.</p>
+    </div>
+  </div>
+
+  ${chiSoCuoi.length?`<div class="card">
+    <div class="card-h"><div><h2>Số bill ngày ${dmy(s.cuoi.ngay)}</h2><p>Đếm từ D5, không tính B2B.</p></div></div>
+    <div class="ms">${chiSoCuoi.map(c=>`<div><small>${esc(tenCS[c.khoa]||c.khoa)}</small><b>${tr0(c.gia_tri)}</b><small>${esc((c.ghi_chu||'').slice(0,46))}</small></div>`).join('')}</div>
+  </div>`:''}
+
+  <div class="card">
+    <div class="card-h"><div><h2>Khung giờ ${tenTh(s.th)}</h2><p>Tiền và số bill theo giờ mở hoá đơn, cộng cả tháng, đã bỏ B2B.</p></div>
+      <div class="seg" id="segCN"><button type="button" data-c="" class="on">Cả 3 quán</button>${CN.map(c=>`<button type="button" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+    <div id="khungGio"><div class="empty">Đang lấy số giờ…</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Từng ngày</h2><p>${s.banDuoc.length} ngày bán${s.nghi.length?` · ${s.nghi.length} ngày nghỉ bán`:''}. Mới nhất ở trên.</p></div></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Ngày</th><th style="text-align:right">Tổng (tr)</th><th style="text-align:right">Bill</th><th style="text-align:right">Tiền/bill</th>
+        ${CN.map(c=>`<th style="text-align:right">${esc(c)}</th>`).join('')}<th>Ghi chú</th></tr></thead>
+      <tbody>${dsNgay.map(n=>{
+        const t=s.ngayTien[n.ngay]||0, nghi=n.trang_thai!=='ok';
+        const gc=[...(ghiChu[n.ngay]||[]), ...(n.ghi_chu?[n.ghi_chu]:[])].join(' · ');
+        return `<tr${nghi?' style="opacity:.6"':''}>
+          <td><b>${dmy(n.ngay)}</b></td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums">${nghi?'0':tr1(t)}</td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums">${tr0(n.bill)}</td>
+          <td style="text-align:right;font-variant-numeric:tabular-nums">${n.bill?tr0(t*1e6/n.bill):'—'}</td>
+          ${CN.map(c=>`<td style="text-align:right;font-variant-numeric:tabular-nums">${tr1(Number((n.chi_nhanh_vnd||{})[c]||0)/1e6)}</td>`).join('')}
+          <td style="font-size:11px;color:var(--muted)">${esc(gc.slice(0,90))}</td></tr>`;
+      }).join('')}</tbody>
+    </table></div>
+  </div>
+
+  <div class="foot">Nguồn: D5 iPOS, nạp vào Supabase mỗi sáng. Target lấy từ bảng <b>muc_tieu</b>, chép từ MEM_CORE mục 4 — đổi target thì phải đổi cả hai nơi.</div>
   </div>`;
+
+  const segTh=$('#segTh'); if(segTh) segTh.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-t]'); if(!b) return; S.thangSo=b.dataset.t; S.gioTh=null; veDoanhThu(); });
+  $('#segCN').addEventListener('click',e=>{
+    const b=e.target.closest('button[data-c]'); if(!b) return;
+    $$('#segCN button').forEach(x=>x.classList.toggle('on',x===b));
+    veGio(b.dataset.c);
+  });
+  taiGio(S.thangSo).then(()=>veGio('')).catch(e=>{ const el=$('#khungGio'); if(el) el.innerHTML='<div class="empty">Không lấy được số giờ.</div>'; console.error(e); });
+}
+
+function veGio(chiNhanh){
+  const el=$('#khungGio'); if(!el) return;
+  const ds=(S.gio||[]);
+  if(!ds.length){ el.innerHTML='<div class="empty"><b>Chưa có số giờ cho tháng này</b>Bảng giờ còn thiếu ngày.</div>'; return; }
+  const gom={};
+  ds.forEach(d=>{ const h=d.h||{};
+    Object.keys(h).forEach(c=>{ if(chiNhanh && c!==chiNhanh) return;
+      Object.keys(h[c]||{}).forEach(k=>{ const v=h[c][k]||[0,0];
+        const g=Number(k); if(!gom[g]) gom[g]=[0,0];
+        gom[g][0]+=Number(v[0]||0); gom[g][1]+=Number(v[1]||0); }); }); });
+  const gs=Object.keys(gom).map(Number).sort((a,b)=>a-b);
+  if(!gs.length){ el.innerHTML='<div class="empty">Chi nhánh này chưa có số giờ.</div>'; return; }
+  const max=Math.max(...gs.map(g=>gom[g][0]));
+  const tongN = ds.length;
+  el.innerHTML=`<div class="hbar">${gs.map(g=>{
+    const [tien,bill]=gom[g], w=max>0?tien/max*100:0;
+    return `<div class="hb"><div class="l">${String(g).padStart(2,'0')}:00</div>
+      <div class="b"><i style="width:${w}%"></i></div>
+      <div class="v"><b>${tr1(tien/1e6)}</b> tr · ${tr0(bill)} bill · ${tr1(tien/1e6/tongN)} tr/ngày</div></div>`;
+  }).join('')}</div>
+  <p class="note" style="margin:12px 0 0">Cộng ${tongN} ngày có số giờ trong ${tenTh(S.thangSo)}.</p>`;
 }
 
 /* ============ VIỆC ============ */
