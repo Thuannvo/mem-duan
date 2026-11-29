@@ -987,6 +987,7 @@ function veAppThan(){
     mon:rows.reduce((s,x)=>s+n(x.tien_mon),0),
     km:rows.reduce((s,x)=>s+n(x.km_quan),0),
     hh:rows.reduce((s,x)=>s+n(x.hoa_hong),0),
+    sauKm:rows.reduce((s,x)=>s+n(x.tien_mon)-n(x.km_quan),0),
     thu:rows.reduce((s,x)=>s+n(x.thuc_thu),0),
     ads:rows.reduce((s,x)=>s+n(x.qc_grab),0)+(adsRows||[]).reduce((s,x)=>s+n(x.qc_da_tieu),0),
     ngay:new Set(rows.map(x=>x.ngay)).size
@@ -1009,8 +1010,9 @@ function veAppThan(){
 
   // theo chi nhanh
   const cnMap={}; ds.forEach(r=>{ const c=r.chi_nhanh||'—';
-    if(!cnMap[c]) cnMap[c]={mon:0,hh:0,thu:0,ads:0,don:0};
-    cnMap[c].mon+=n(r.tien_mon); cnMap[c].hh+=n(r.hoa_hong); cnMap[c].thu+=n(r.thuc_thu);
+    if(!cnMap[c]) cnMap[c]={mon:0,hh:0,thu:0,ads:0,don:0,sauKm:0};
+    cnMap[c].mon+=n(r.tien_mon); cnMap[c].sauKm+=n(r.tien_mon)-n(r.km_quan);
+    cnMap[c].hh+=n(r.hoa_hong); cnMap[c].thu+=n(r.thuc_thu);
     cnMap[c].ads+=n(r.qc_grab); cnMap[c].don+=n(r.so_don); });
   const cnRows=Object.entries(cnMap).sort((a,b)=>b[1].mon-a[1].mon);
 
@@ -1038,7 +1040,7 @@ function veAppThan(){
       <div class="c">${pcv(T.thu,T.mon)} của tiền món</div></div>
     <div class="card stat"><div class="lb">Hoa hồng sàn</div>
       <div class="v">${tr1(T.hh/1e6)} <small>tr</small></div>
-      <div class="c">${pcv(T.hh,T.mon)} của tiền món</div></div>
+      <div class="c">${pcv(T.hh,T.sauKm)} của doanh thu sau khuyến mãi</div></div>
     <div class="card stat"><div class="lb">Quảng cáo</div>
       <div class="v">${tr1(T.ads/1e6)} <small>tr</small></div>
       <div class="c">${pcv(T.ads,T.mon)} của tiền món · 1đ quảng cáo ra ${T.ads?tr1(T.mon/T.ads):'—'}đ tiền món</div></div>
@@ -1059,8 +1061,9 @@ function veAppThan(){
         ${dong('Tiền món (tr)', tr1(G.mon/1e6), tr1(SP.mon/1e6), tr1(T.mon/1e6), 1)}
         ${dong('Tiền mỗi đơn (đ)', G.don?tr0(G.mon/G.don):'—', SP.don?tr0(SP.mon/SP.don):'—', T.don?tr0(T.mon/T.don):'—')}
         ${dong('Khuyến mãi quán chịu (tr)', tr1(G.km/1e6), tr1(SP.km/1e6), tr1(T.km/1e6))}
+        ${dong('Doanh thu sau khuyến mãi (tr)', tr1(G.sauKm/1e6), tr1(SP.sauKm/1e6), tr1(T.sauKm/1e6))}
         ${dong('Hoa hồng sàn (tr)', tr1(G.hh/1e6), tr1(SP.hh/1e6), tr1(T.hh/1e6))}
-        ${dong('% hoa hồng', pcv(G.hh,G.mon), pcv(SP.hh,SP.mon), pcv(T.hh,T.mon))}
+        ${dong('% hoa hồng trên doanh thu sau khuyến mãi', pcv(G.hh,G.sauKm), pcv(SP.hh,SP.sauKm), pcv(T.hh,T.sauKm))}
         ${dong('Thực nhận (tr)', tr1(G.thu/1e6), tr1(SP.thu/1e6), tr1(T.thu/1e6), 1)}
         ${dong('Quảng cáo (tr)', tr1(G.ads/1e6), tr1(SP.ads/1e6), tr1(T.ads/1e6))}
         ${dong('% quảng cáo trên tiền món', pcv(G.ads,G.mon), pcv(SP.ads,SP.mon), pcv(T.ads,T.mon))}
@@ -1069,7 +1072,7 @@ function veAppThan(){
         ${dong('% lãi trên tiền món', lG===null?'—':pcv(lG,G.mon), lS===null?'—':pcv(lS,SP.mon), lT===null?'—':pcv(lT,T.mon))}
       </tbody>
     </table></div>
-    <p class="note" style="margin:10px 0 0">Vốn món lấy từ dòng món của D5 kênh Grab và ShopeeFood nhân giá vốn mang về (kỳ giá vốn T10/2026, đã gồm VAT đầu vào). Lãi ở đây chưa trừ nhân sự, mặt bằng, bao bì ngoài định mức và VAT phải nộp.</p>
+    <p class="note" style="margin:10px 0 0">% hoa hồng tính trên doanh thu sau khi trừ khuyến mãi quán chịu — đúng cách sàn tính. Lấy trên giá niêm yết sẽ ra thấp hơn mức thật. Vốn món lấy từ dòng món của D5 kênh Grab và ShopeeFood nhân giá vốn mang về (kỳ giá vốn T10/2026, đã gồm VAT đầu vào). Lãi ở đây chưa trừ nhân sự, mặt bằng, bao bì ngoài định mức và VAT phải nộp.</p>
   </div>
 
   <div class="card" style="margin-top:12px">
@@ -1078,7 +1081,7 @@ function veAppThan(){
       <thead><tr><th>Chi nhánh</th><th class="n">Đơn</th><th class="n">Tiền món (tr)</th><th class="n">Hoa hồng (tr)</th><th class="n">% hoa hồng</th><th class="n">Quảng cáo (tr)</th><th class="n">Thực nhận (tr)</th></tr></thead>
       <tbody>${cnRows.map(([c,v])=>`<tr><td>${esc(c)}</td>
         <td class="n">${tr0(v.don)}</td><td class="n">${tr1(v.mon/1e6)}</td>
-        <td class="n">${tr1(v.hh/1e6)}</td><td class="n">${pcv(v.hh,v.mon)}</td>
+        <td class="n">${tr1(v.hh/1e6)}</td><td class="n">${pcv(v.hh,v.sauKm)}</td>
         <td class="n">${tr1(v.ads/1e6)}</td><td class="n">${tr1(v.thu/1e6)}</td></tr>`).join('')}</tbody>
     </table></div>
     <p class="note" style="margin:10px 0 0">Quảng cáo theo chi nhánh chỉ có phần Grab; phần ShopeeFood sàn gửi theo phạm vi, có dòng chưa phân bổ được về chi nhánh nên không chia ở bảng này.</p>
