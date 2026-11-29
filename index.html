@@ -114,7 +114,7 @@ const dmy = d => d ? d.split('-').reverse().join('/') : '';
 const hnay = () => new Date().toISOString().slice(0,10);
 const num = n => Number(n||0).toLocaleString('vi-VN');
 
-let S = {me:null, viec:[], du_an:[], nguoi:[], view:'viec', loc:{tt:'mo',nhom:'',nguoi:'',q:''}, thang:new Date(), nhat_ky:[]};
+let S = {me:null, viec:[], du_an:[], nguoi:[], mang:[], view:'viec', loc:{tt:'mo',nhom:'',nguoi:'',q:''}, thang:new Date(), nhat_ky:[]};
 
 function toast(msg){
   const el=document.createElement('div'); el.className='toast'; el.textContent=msg;
@@ -164,15 +164,16 @@ function veDangNhap(thongBao){
 async function taiDuLieu(){
   const {data:{user}} = await sb.auth.getUser();
   if(!user) return false;
-  const [me, viec, du_an, nguoi] = await Promise.all([
+  const [me, viec, du_an, nguoi, mang] = await Promise.all([
     sb.from('nguoi_dung').select('*').eq('id',user.id).maybeSingle(),
     sb.from('viec').select('*').order('han_xong',{ascending:true}),
     sb.from('du_an').select('*').order('id'),
-    sb.from('nguoi_dung').select('id,ho_ten,email,vai,bo_phan,chi_nhanh,dang_lam').order('ho_ten')
+    sb.from('nguoi_dung').select('id,ho_ten,email,vai,bo_phan,chi_nhanh,dang_lam').order('ho_ten'),
+    sb.from('mang').select('*').order('thu_tu')
   ]);
   if(me.error) throw me.error;
   S.me = me.data || {id:user.id, ho_ten:user.email, email:user.email, vai:'nhan_vien'};
-  S.viec = viec.data || []; S.du_an = du_an.data || []; S.nguoi = nguoi.data || [];
+  S.viec = viec.data || []; S.du_an = du_an.data || []; S.nguoi = nguoi.data || []; S.mang = mang.data || [];
   if(S.me.vai==='chu'){
     const nk = await sb.from('nhat_ky_sua').select('*').order('luc',{ascending:false}).limit(120);
     S.nhat_ky = nk.data || [];
@@ -186,11 +187,13 @@ const ICON = {
   du_an:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   lich:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
   nguoi:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/>',
+  mang:'<path d="M3 12h4l3 8 4-16 3 8h4"/>',
   nhat_ky:'<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>'
 };
 function veKhung(){
   const laChu = S.me.vai==='chu';
   const muc = [['viec','Việc'],['du_an','Dự án'],['lich','Lịch']];
+  if(laChu || S.me.vai==='quan_ly') muc.splice(2,0,['mang','Mảng']);
   if(laChu) muc.push(['nguoi','Người'],['nhat_ky','Nhật ký']);
   $('#root').innerHTML = `
   <div class="mem-app">
@@ -214,7 +217,7 @@ function veKhung(){
     S.view=b.dataset.v; veKhung(); 
   });
   const t=$('#thoat'); if(t) t.addEventListener('click', async ()=>{ await sb.auth.signOut(); veDangNhap(); });
-  ({viec:veViec, du_an:veDuAn, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy}[S.view])();
+  (({viec:veViec, du_an:veDuAn, mang:veMang, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veViec)();
 }
 
 /* ============ VIỆC ============ */
@@ -378,13 +381,41 @@ function veDuAn(){
       ${p.so_hien_tai?`<p class="mem-caption" style="margin:10px 0 0"><b>Số hiện tại:</b> ${esc(p.so_hien_tai).slice(0,260)}${String(p.so_hien_tai).length>260?'…':''}</p>`:''}
       ${p.do_bang?`<p class="mem-caption" style="margin:7px 0 0"><b>Đo bằng:</b> ${esc(p.do_bang)}</p>`:''}
       ${p.buoc_tiep?`<p class="mem-caption" style="margin:7px 0 0"><b>Bước tiếp:</b> ${esc(p.buoc_tiep).slice(0,300)}${String(p.buoc_tiep).length>300?'…':''}</p>`:''}
+      ${p.muc_giu_bo?`<p class="mem-caption" style="margin:7px 0 0"><b>Mức giữ / bỏ:</b> ${esc(p.muc_giu_bo)}</p>`:''}
       ${(chu&&p.uu_dai)?`<p class="mem-caption" style="margin:7px 0 0"><b>Ưu đãi:</b> ${esc(p.uu_dai)}</p>`:''}
       ${(chu&&p.chi_phi)?`<p class="mem-caption" style="margin:7px 0 0"><b>Chi phí:</b> ${esc(p.chi_phi)}</p>`:''}
+      ${p.ghi_chu?`<details style="margin-top:11px"><summary class="mem-caption" style="cursor:pointer;font-weight:800">Ghi chú đầy đủ</summary>
+        <p class="mem-caption" style="margin:8px 0 0;white-space:pre-wrap">${esc(p.ghi_chu)}</p></details>`:''}
       <p class="mem-caption" style="margin:12px 0 0;border-top:1px solid var(--mem-line);padding-top:10px">
         ${p.han_buoc?'Hạn bước tiếp: <b>'+dmy(p.han_buoc)+'</b> · ':''}${sv.length} việc gắn vào</p>
     </div>`}).join('')}</div>`
   : `<div class="mem-card"><div class="empty"><p style="font-weight:700;color:var(--mem-ink)">Chưa có dự án nào bạn được xem</p>
      <p>Vai Nhân viên không mở mục này.</p></div></div>`}`;
+}
+
+/* ============ MẢNG ============ */
+function veMang(){
+  const ds = S.mang || [];
+  const mau = {ok:'success', warn:'warning', bad:'danger'};
+  const ten = {ok:'Xanh', warn:'Vàng', bad:'Đỏ'};
+  const doc = ds.map(m=>`
+    <div class="mem-card">
+      <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
+        <div><p class="eyebrow">${m.moc_so?('Số tới '+dmy(m.moc_so)):'Chưa chấm'}</p>
+          <h2 style="margin-top:5px">${esc(m.tieu_de)}</h2></div>
+        <span class="mem-tag mem-tag-${mau[m.den]||'neutral'}">${ten[m.den]||'—'}</span>
+      </div>
+      <p class="mem-caption" style="margin:10px 0 0;white-space:pre-wrap">${esc(m.dong_tom_tat||'')}</p>
+      <p class="mem-caption" style="margin:12px 0 0;border-top:1px solid var(--mem-line);padding-top:10px">
+        ${m.can_quyet?('<b>'+m.can_quyet+'</b> câu chờ quyết · '):''}
+        ${m.url?`<a href="${esc(m.url)}" target="_blank" rel="noopener">Mở trang mảng</a>`:'Chưa có trang riêng'}</p>
+    </div>`).join('');
+  $('#main').innerHTML = `
+  <div class="topbar"><div><p class="eyebrow">Mảng</p><h1>${num(ds.length)} mảng</h1>
+    <p class="mem-caption">Mỗi mảng một dòng tóm tắt và một đèn. Số trong dòng là số tại ngày chấm, không phải số hôm nay.</p></div></div>
+  ${ds.length ? `<div class="mem-grid-2">${doc}</div>`
+   : `<div class="mem-card"><div class="empty"><p style="font-weight:700;color:var(--mem-ink)">Chưa có mảng nào</p>
+      <p>Mục này chỉ mở cho vai Chủ và Quản lý.</p></div></div>`}`;
 }
 
 /* ============ LỊCH ============ */
