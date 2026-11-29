@@ -1003,13 +1003,14 @@ const appDiem = d => (Math.round(d*10)/10).toLocaleString('vi-VN',{minimumFracti
 /* 1 dong bang so sanh. kieu: tr | so | pc | dong ; tot: 1 cao hon la tot, -1 thap hon la tot, 0 trung tinh */
 function dongSS(lb, a, b, kieu, tot, ghi){
   const fm = v => (v===null||v===undefined||!isFinite(v)) ? '<span class="mute">chưa có</span>'
-    : kieu==='tr' ? tr1(v/1e6) : kieu==='pc' ? pc1(v) : tr0(v);
+    : kieu==='tr' ? tr1(v/1e6) : kieu==='pc' ? pc1(v) : kieu==='x1' ? tr1(v) : tr0(v);
   let lch='<span class="mute">—</span>', pct='<span class="mute">—</span>';
   if(a!==null && b!==null && a!==undefined && b!==undefined && isFinite(a) && isFinite(b)){
     const d=a-b, dau = d>0?'+':(d<0?'−':'');
     const cls = (!tot || Math.abs(d)<1e-9) ? 'eq' : ((d>0)===(tot>0) ? 'up':'dn');
     const dv = kieu==='tr' ? tr1(Math.abs(d)/1e6)
-      : kieu==='pc' ? appDiem(Math.abs(d))+' điểm' : tr0(Math.abs(d));
+      : kieu==='pc' ? appDiem(Math.abs(d))+' điểm'
+      : kieu==='x1' ? tr1(Math.abs(d)) : tr0(Math.abs(d));
     lch=`<span class="dlt ${cls}">${dau}${dv}</span>`;
     if(kieu!=='pc' && b) pct=`<span class="dlt ${cls}">${dau}${pc1(Math.abs(d/b*100))}</span>`;
   }
@@ -1097,17 +1098,23 @@ function veAppThan(){
   const dong=(lb,g,s,x,t,dam)=>`<tr${dam?' style="font-weight:800"':''}><td>${lb}</td>
     <td class="n">${g}</td><td class="n">${s}</td><td class="n">${x}</td><td class="n">${t}</td></tr>`;
   const tbNgay = A.ngayDaQua ? T.mon/A.ngayDaQua : 0;
+  /* Xanh SM khong co so don va khong co von -> moi chi tieu chia cho don hoac von chi lay Grab + Shopee */
+  const gsM = k => k.grab.mon + k.shopee.mon;
+  const gsD = k => k.grab.don + k.shopee.don;
+  const aov = k => gsD(k) ? gsM(k)/gsD(k) : null;
 
   /* du bao het thang khi thang chua chay xong */
   const duBao = (!het && A.ngayCuoi && A.ngayCuoi < A.ngayTrongThang && A.ngayDaQua)
     ? T.mon/A.ngayDaQua*A.ngayTrongThang : null;
 
   /* chip lech tren the so */
-  const chip=(a,b,tot)=>{
-    if(!B || a===null || b===null || !isFinite(a) || !isFinite(b) || !b) return '';
+  const chip=(a,b,tot,diem)=>{
+    if(!B || a===null || b===null || !isFinite(a) || !isFinite(b)) return '';
+    if(!diem && !b) return '';
     const d=a-b, dau=d>0?'+':(d<0?'−':'');
     const cls=(!tot||Math.abs(d)<1e-9)?'eq':((d>0)===(tot>0)?'up':'dn');
-    return ` <span class="dlt ${cls}">${dau}${pc1(Math.abs(d/b*100))}</span> <span class="mute">so ${tenTh(so)}</span>`;
+    const v = diem ? appDiem(Math.abs(d))+' điểm' : pc1(Math.abs(d/b*100));
+    return ` <span class="dlt ${cls}">${dau}${v}</span> <span class="mute">so ${tenTh(so)}</span>`;
   };
 
   /* canh bao do phu */
@@ -1162,16 +1169,16 @@ function veAppThan(){
       <div class="c">${phuCau(A)} ngày${duBao?` · chạy hết tháng ước <b>${tr1(duBao/1e6)} tr</b>`:''}</div></div>
     <div class="card stat"><div class="lb">Thực nhận về tay</div>
       <div class="v">${tr1(T.thu/1e6)} <small>tr</small></div>
-      <div class="c">${pcv(T.thu,T.mon)} của tiền món${chip(pcN(T.thu,T.mon),B?pcN(B.tong.thu,B.tong.mon):null,1)}</div></div>
+      <div class="c">${pcv(T.thu,T.mon)} của tiền món${chip(pcN(T.thu,T.mon),B?pcN(B.tong.thu,B.tong.mon):null,1,1)}</div></div>
     <div class="card stat"><div class="lb">Hoa hồng sàn</div>
       <div class="v">${tr1(T.hh/1e6)} <small>tr</small></div>
-      <div class="c">${pcv(T.hh,T.sauKm)} của doanh thu sau khuyến mãi${chip(pcN(T.hh,T.sauKm),B?pcN(B.tong.hh,B.tong.sauKm):null,-1)}</div></div>
+      <div class="c">${pcv(T.hh,T.sauKm)} của doanh thu sau khuyến mãi${chip(pcN(T.hh,T.sauKm),B?pcN(B.tong.hh,B.tong.sauKm):null,-1,1)}</div></div>
     <div class="card stat"><div class="lb">Quảng cáo</div>
       <div class="v">${tr1(T.ads/1e6)} <small>tr</small></div>
-      <div class="c">${pcv(T.ads,T.mon)} của tiền món · 1đ ra ${T.ads?tr1(T.mon/T.ads):'—'}đ${chip(pcN(T.ads,T.mon),B?pcN(B.tong.ads,B.tong.mon):null,-1)}</div></div>
+      <div class="c">${pcv(T.ads,T.mon)} của tiền món · 1đ ra ${T.ads?tr1(T.mon/T.ads):'—'}đ${chip(pcN(T.ads,T.mon),B?pcN(B.tong.ads,B.tong.mon):null,-1,1)}</div></div>
     <div class="card stat"><div class="lb">Lãi sau hoa hồng, vốn món và quảng cáo</div>
       <div class="v">${trv(T.lai)} ${T.lai===null?'':'<small>tr</small>'}</div>
-      <div class="c">${T.lai===null?'cần dòng món của tháng này':pcv(T.lai,T.mon)+' của tiền món'}${chip(pcN(T.lai,T.mon),B&&B.tong.lai!==null?pcN(B.tong.lai,B.tong.mon):null,1)}</div></div>
+      <div class="c">${T.lai===null?'cần dòng món của tháng này':pcv(T.lai,gsM(A))+' của tiền món Grab và Shopee'}${chip(pcN(T.lai,gsM(A)),B&&B.tong.lai!==null?pcN(B.tong.lai,gsM(B)):null,1,1)}</div></div>
   </div>
 
   ${thieu.length?`<div class="card" style="margin-top:12px"><p class="note" style="margin:0">⚠️ ${thieu.join(' · ')}.</p></div>`:''}
@@ -1185,20 +1192,20 @@ function veAppThan(){
         ${dongSS('Tiền món (tr)', T.mon, B.tong.mon, 'tr', 1)}
         ${dongSS('Tiền món mỗi ngày (tr)', A.ngayDaQua?T.mon/A.ngayDaQua:null, B.ngayDaQua?B.tong.mon/B.ngayDaQua:null, 'tr', 1)}
         ${dongSS('Số đơn', T.don, B.tong.don, 'so', 1, '· Grab và Shopee')}
-        ${dongSS('Tiền mỗi đơn (đ)', T.don?T.mon/T.don:null, B.tong.don?B.tong.mon/B.tong.don:null, 'dong', 1)}
+        ${dongSS('Tiền mỗi đơn (đ)', aov(A), aov(B), 'dong', 1, '· Grab và Shopee')}
         ${dongSS('Khuyến mãi quán chịu (tr)', T.km, B.tong.km, 'tr', -1)}
         ${dongSS('% khuyến mãi trên tiền món', pcN(T.km,T.mon), pcN(B.tong.km,B.tong.mon), 'pc', -1)}
         ${dongSS('Hoa hồng sàn (tr)', T.hh, B.tong.hh, 'tr', -1)}
         ${dongSS('% hoa hồng trên doanh thu sau khuyến mãi', pcN(T.hh,T.sauKm), pcN(B.tong.hh,B.tong.sauKm), 'pc', -1)}
         ${dongSS('Quảng cáo (tr)', T.ads, B.tong.ads, 'tr', -1)}
         ${dongSS('% quảng cáo trên tiền món', pcN(T.ads,T.mon), pcN(B.tong.ads,B.tong.mon), 'pc', -1)}
-        ${dongSS('1đ quảng cáo ra mấy đ tiền món', T.ads?T.mon/T.ads:null, B.tong.ads?B.tong.mon/B.tong.ads:null, 'dong', 1)}
+        ${dongSS('1đ quảng cáo ra mấy đ tiền món', T.ads?T.mon/T.ads:null, B.tong.ads?B.tong.mon/B.tong.ads:null, 'x1', 1)}
         ${dongSS('Thực nhận (tr)', T.thu, B.tong.thu, 'tr', 1)}
         ${dongSS('% thực nhận trên tiền món', pcN(T.thu,T.mon), pcN(B.tong.thu,B.tong.mon), 'pc', 1)}
         ${dongSS('Vốn món (tr)', T.von, B.tong.von, 'tr', -1, '· Grab và Shopee')}
-        ${dongSS('% vốn trên tiền món', T.von===null?null:pcN(T.von,A.grab.mon+A.shopee.mon), B.tong.von===null?null:pcN(B.tong.von,B.grab.mon+B.shopee.mon), 'pc', -1)}
+        ${dongSS('% vốn trên tiền món', T.von===null?null:pcN(T.von,gsM(A)), B.tong.von===null?null:pcN(B.tong.von,gsM(B)), 'pc', -1, '· Grab và Shopee')}
         ${dongSS('Lãi còn lại (tr)', T.lai, B.tong.lai, 'tr', 1)}
-        ${dongSS('% lãi trên tiền món', T.lai===null?null:pcN(T.lai,A.grab.mon+A.shopee.mon), B.tong.lai===null?null:pcN(B.tong.lai,B.grab.mon+B.shopee.mon), 'pc', 1)}
+        ${dongSS('% lãi trên tiền món', T.lai===null?null:pcN(T.lai,gsM(A)), B.tong.lai===null?null:pcN(B.tong.lai,gsM(B)), 'pc', 1, '· Grab và Shopee')}
       </tbody>
     </table></div>
     <p class="note" style="margin:10px 0 0">Cột <b>Lệch</b> của dòng phần trăm tính bằng <b>điểm</b> (ví dụ 24,5% so 22,0% là +2,5 điểm), không phải phần trăm của phần trăm. Dòng tiền thì cột % là mức tăng giảm tương đối. Số đơn, vốn và lãi chỉ gồm Grab và ShopeeFood.</p>
@@ -1215,10 +1222,10 @@ function veAppThan(){
         <tr><td>Do <b>tiền mỗi đơn</b> thay đổi ${tr0(tach.gB)} → ${tr0(tach.gA)} đ</td>
           <td class="n">${tr1(tach.doGia/1e6)}</td>
           <td class="n">${tach.tong?pc1(tach.doGia/tach.tong*100):'—'}</td></tr>
-        <tr style="font-weight:800"><td>Tổng lệch</td><td class="n">${tr1(tach.tong/1e6)}</td><td class="n">100,0%</td></tr>
+        <tr style="font-weight:800"><td>Tổng lệch của Grab và ShopeeFood</td><td class="n">${tr1(tach.tong/1e6)}</td><td class="n">100,0%</td></tr>
       </tbody>
     </table></div>
-    <p class="note" style="margin:10px 0 0">Chỉ tính Grab và ShopeeFood vì mail Xanh SM không ghi số đơn. Cách tách: phần do số đơn = (đơn kì này − đơn kì trước) × tiền mỗi đơn kì trước; phần do tiền mỗi đơn = đơn kì này × (tiền mỗi đơn kì này − kì trước). Hai phần cộng lại đúng bằng mức lệch.</p>`
+    <p class="note" style="margin:10px 0 0">Chỉ tính Grab và ShopeeFood vì mail Xanh SM không ghi số đơn, nên mức lệch ở bảng này nhỏ hơn mức lệch tổng ở bảng trên đúng bằng phần Xanh SM. Cách tách: phần do số đơn = (đơn kì này − đơn kì trước) × tiền mỗi đơn kì trước; phần do tiền mỗi đơn = đơn kì này × (tiền mỗi đơn kì này − kì trước). Hai phần cộng lại đúng bằng mức lệch.</p>`
     :`<div class="empty">Chưa tách được vì một trong hai kì không có số đơn.</div>`}
   </div>
 
@@ -1248,7 +1255,7 @@ function veAppThan(){
         ${dong('Số ngày có số', tr0(G.ngay), tr0(SP.ngay), tr0(X.ngay), tr0(T.ngay))}
         ${dong('Số đơn', tr0(G.don), tr0(SP.don), X.don?tr0(X.don):'<span class="mute">chưa có</span>', tr0(T.don))}
         ${dong('Tiền món (tr)', tr1(G.mon/1e6), tr1(SP.mon/1e6), tr1(X.mon/1e6), tr1(T.mon/1e6), 1)}
-        ${dong('Tiền mỗi đơn (đ)', G.don?tr0(G.mon/G.don):'—', SP.don?tr0(SP.mon/SP.don):'—', X.don?tr0(X.mon/X.don):'—', T.don?tr0(T.mon/T.don):'—')}
+        ${dong('Tiền mỗi đơn (đ)', G.don?tr0(G.mon/G.don):'—', SP.don?tr0(SP.mon/SP.don):'—', X.don?tr0(X.mon/X.don):'<span class="mute">chưa có</span>', aov(A)?tr0(aov(A)):'—')}
         ${dong('Khuyến mãi quán chịu (tr)', tr1(G.km/1e6), tr1(SP.km/1e6), tr1(X.km/1e6), tr1(T.km/1e6))}
         ${dong('Doanh thu sau khuyến mãi (tr)', tr1(G.sauKm/1e6), tr1(SP.sauKm/1e6), tr1(X.sauKm/1e6), tr1(T.sauKm/1e6))}
         ${dong('Hoa hồng sàn (tr)', tr1(G.hh/1e6), tr1(SP.hh/1e6), tr1(X.hh/1e6), tr1(T.hh/1e6))}
