@@ -438,6 +438,17 @@ function veDangNhap(thongBao){
 }
 
 /* ============ TẢI DỮ LIỆU ============ */
+// Supabase tra toi da 1000 dong moi lan -> phai lay tung trang
+async function layHet(tao, buoc=1000){
+  let tu=0, ra=[];
+  for(;;){
+    const r = await tao().range(tu, tu+buoc-1);
+    if(r.error) throw r.error;
+    const d = r.data||[]; ra = ra.concat(d);
+    if(d.length < buoc) return ra;
+    tu += buoc;
+  }
+}
 async function taiDuLieu(){
   const {data:{user}} = await sb.auth.getUser();
   if(!user) return false;
@@ -447,16 +458,16 @@ async function taiDuLieu(){
     sb.from('du_an').select('*').order('id'),
     sb.from('nguoi_dung').select('id,ho_ten,email,vai,bo_phan,chi_nhanh,dang_lam').order('ho_ten'),
     sb.from('mang').select('*').order('thu_tu'),
-    sb.from('doanh_thu').select('ngay,kenh,tien_tr').order('ngay'),
-    sb.from('ngay').select('*').order('ngay'),
-    sb.from('chi_so').select('*').order('ngay'),
+    layHet(()=>sb.from('doanh_thu').select('ngay,kenh,tien_tr').order('ngay')),
+    layHet(()=>sb.from('ngay').select('*').order('ngay')),
+    layHet(()=>sb.from('chi_so').select('*').order('ngay')),
     sb.from('ghi_chu_ngay').select('*').order('ngay'),
     sb.from('muc_tieu').select('*')
   ]);
   if(me.error) throw me.error;
   S.me = me.data || {id:user.id, ho_ten:user.email, email:user.email, vai:'nhan_vien'};
   S.viec = viec.data || []; S.du_an = du_an.data || []; S.nguoi = nguoi.data || []; S.mang = mang.data || [];
-  S.dt = dt.data || []; S.ngay = ngayB.data || []; S.chiso = chiso.data || []; S.ghichu = ghichu.data || []; S.mt = mt.data || [];
+  S.dt = dt || []; S.ngay = ngayB || []; S.chiso = chiso || []; S.ghichu = ghichu.data || []; S.mt = mt.data || [];
   if(S.me.vai==='chu'){
     const nk = await sb.from('nhat_ky_sua').select('*').order('luc',{ascending:false}).limit(120);
     S.nhat_ky = nk.data || [];
@@ -714,8 +725,8 @@ async function taiGio(th){
   if(S.gioTh===th) return;
   const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
   const sau=d.toISOString().slice(0,10);
-  const r = await sb.from('gio').select('*').gte('ngay',th+'-01').lt('ngay',sau).order('ngay');
-  S.gio = r.data||[]; S.gioTh = th;
+  S.gio = await layHet(()=>sb.from('gio').select('*').gte('ngay',th+'-01').lt('ngay',sau).order('ngay'));
+  S.gioTh = th;
 }
 
 function veDoanhThu(){
@@ -825,8 +836,8 @@ async function taiMon(th){
   if(S.monTh===th) return;
   const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
   const sau=d.toISOString().slice(0,10);
-  const r=await sb.from('mon_ngay').select('*').gte('ngay',th+'-01').lt('ngay',sau);
-  S.mon=r.data||[]; S.monTh=th;
+  S.mon = await layHet(()=>sb.from('mon_ngay').select('*').gte('ngay',th+'-01').lt('ngay',sau).order('id'));
+  S.monTh = th;
 }
 
 function veMon(){
