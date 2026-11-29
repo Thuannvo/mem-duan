@@ -712,7 +712,9 @@ function veTongQuan(){
 /* ============ DOANH THU ============ */
 async function taiGio(th){
   if(S.gioTh===th) return;
-  const r = await sb.from('gio').select('*').gte('ngay',th+'-01').lte('ngay',th+'-31').order('ngay');
+  const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
+  const sau=d.toISOString().slice(0,10);
+  const r = await sb.from('gio').select('*').gte('ngay',th+'-01').lt('ngay',sau).order('ngay');
   S.gio = r.data||[]; S.gioTh = th;
 }
 
@@ -754,7 +756,7 @@ function veDoanhThu(){
 
   ${chiSoCuoi.length?`<div class="card">
     <div class="card-h"><div><h2>Số bill ngày ${dmy(s.cuoi.ngay)}</h2><p>Đếm từ D5, không tính B2B.</p></div></div>
-    <div class="ms">${chiSoCuoi.map(c=>`<div><small>${esc(tenCS[c.khoa]||c.khoa)}</small><b>${tr0(c.gia_tri)}</b><small>${esc((c.ghi_chu||'').slice(0,46))}</small></div>`).join('')}</div>
+    <div class="ms">${chiSoCuoi.map(c=>`<div><small>${esc(tenCS[c.khoa]||c.khoa)}</small><b>${tr0(c.gia_tri)}</b><small>${esc((c.ghi_chu||'').split(';')[0])}</small></div>`).join('')}</div>
   </div>`:''}
 
   <div class="card">
