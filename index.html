@@ -934,7 +934,7 @@ function veMonThan(){
 }
 
 /* ============ FOOD APP ============ */
-const NEN = {grab:'Grab', shopee:'ShopeeFood'};
+const NEN = {grab:'Grab', shopee:'ShopeeFood', xanhsm:'Xanh SM'};
 
 async function taiApp(){
   if(S.app) return;
@@ -994,6 +994,7 @@ function veAppThan(){
   });
   const G =gom(ds.filter(x=>x.nen_tang==='grab'),   qc.filter(x=>x.nen_tang==='grab'));
   const SP=gom(ds.filter(x=>x.nen_tang==='shopee'), qc.filter(x=>x.nen_tang==='shopee'));
+  const X =gom(ds.filter(x=>x.nen_tang==='xanhsm'), qc.filter(x=>x.nen_tang==='xanhsm'));
   const T =gom(ds, qc);
 
   const coMon = S.monTh===th && (S.mon||[]).length>0;
@@ -1005,8 +1006,8 @@ function veAppThan(){
   const trv = v => v===null ? '<span class="mute">chưa có</span>' : tr1(v/1e6);
   const pcv = (a,b) => (b? pc1(a/b*100) : '—');
 
-  const dong=(lb,g,s,t,dam)=>`<tr${dam?' style="font-weight:800"':''}><td>${lb}</td>
-    <td class="n">${g}</td><td class="n">${s}</td><td class="n">${t}</td></tr>`;
+  const dong=(lb,g,s,x,t,dam)=>`<tr${dam?' style="font-weight:800"':''}><td>${lb}</td>
+    <td class="n">${g}</td><td class="n">${s}</td><td class="n">${x}</td><td class="n">${t}</td></tr>`;
 
   // theo chi nhanh
   const cnMap={}; ds.forEach(r=>{ const c=r.chi_nhanh||'—';
@@ -1028,13 +1029,14 @@ function veAppThan(){
   const thieu=[];
   if(!G.ngay) thieu.push('Grab chưa có ngày nào');
   if(!SP.ngay) thieu.push('ShopeeFood chưa có ngày nào');
+  if(X.ngay) thieu.push('Xanh SM chỉ bán ở Cửu Long và chưa tách được vốn món (D5 gộp chung Xanh SM với BeFood vào kênh "khác") nên cột vốn và lãi của Xanh SM để trống');
   if(!coMon) thieu.push('tháng này chưa có dòng món nên chưa tính được vốn và lãi');
 
   el.innerHTML=`
   <div class="stats">
     <div class="card stat hero"><div class="lb">Tiền món qua app · ${tenTh(th)}</div>
       <div class="v">${tr1(T.mon/1e6)} <small>tr</small></div>
-      <div class="c">${tr0(T.don)} đơn · ${tr1(tbNgay/1e6)} tr/ngày · Grab ${G.ngay} ngày, Shopee ${SP.ngay} ngày</div></div>
+      <div class="c">${tr0(T.don)} đơn · ${tr1(tbNgay/1e6)} tr/ngày · Grab ${G.ngay} ngày · Shopee ${SP.ngay} ngày${X.ngay?' · Xanh SM '+X.ngay+' ngày':''}</div></div>
     <div class="card stat"><div class="lb">Thực nhận về tay</div>
       <div class="v">${tr1(T.thu/1e6)} <small>tr</small></div>
       <div class="c">${pcv(T.thu,T.mon)} của tiền món</div></div>
@@ -1052,27 +1054,27 @@ function veAppThan(){
   ${thieu.length?`<div class="card" style="margin-top:12px"><p class="note" style="margin:0">⚠️ ${thieu.join(' · ')}.</p></div>`:''}
 
   <div class="card" style="margin-top:12px">
-    <div class="hd"><b>Grab so với ShopeeFood</b></div>
+    <div class="hd"><b>So ba sàn</b></div>
     <div class="tbl"><table>
-      <thead><tr><th>Chỉ tiêu</th><th class="n">Grab</th><th class="n">ShopeeFood</th><th class="n">Tổng</th></tr></thead>
+      <thead><tr><th>Chỉ tiêu</th><th class="n">Grab</th><th class="n">ShopeeFood</th><th class="n">Xanh SM</th><th class="n">Tổng</th></tr></thead>
       <tbody>
-        ${dong('Số ngày có số', tr0(G.ngay), tr0(SP.ngay), tr0(T.ngay))}
-        ${dong('Số đơn', tr0(G.don), tr0(SP.don), tr0(T.don))}
-        ${dong('Tiền món (tr)', tr1(G.mon/1e6), tr1(SP.mon/1e6), tr1(T.mon/1e6), 1)}
-        ${dong('Tiền mỗi đơn (đ)', G.don?tr0(G.mon/G.don):'—', SP.don?tr0(SP.mon/SP.don):'—', T.don?tr0(T.mon/T.don):'—')}
-        ${dong('Khuyến mãi quán chịu (tr)', tr1(G.km/1e6), tr1(SP.km/1e6), tr1(T.km/1e6))}
-        ${dong('Doanh thu sau khuyến mãi (tr)', tr1(G.sauKm/1e6), tr1(SP.sauKm/1e6), tr1(T.sauKm/1e6))}
-        ${dong('Hoa hồng sàn (tr)', tr1(G.hh/1e6), tr1(SP.hh/1e6), tr1(T.hh/1e6))}
-        ${dong('% hoa hồng trên doanh thu sau khuyến mãi', pcv(G.hh,G.sauKm), pcv(SP.hh,SP.sauKm), pcv(T.hh,T.sauKm))}
-        ${dong('Thực nhận (tr)', tr1(G.thu/1e6), tr1(SP.thu/1e6), tr1(T.thu/1e6), 1)}
-        ${dong('Quảng cáo (tr)', tr1(G.ads/1e6), tr1(SP.ads/1e6), tr1(T.ads/1e6))}
-        ${dong('% quảng cáo trên tiền món', pcv(G.ads,G.mon), pcv(SP.ads,SP.mon), pcv(T.ads,T.mon))}
-        ${dong('Vốn món (tr)', trv(vG), trv(vS), trv(vT))}
-        ${dong('Lãi còn lại (tr)', trv(lG), trv(lS), trv(lT), 1)}
-        ${dong('% lãi trên tiền món', lG===null?'—':pcv(lG,G.mon), lS===null?'—':pcv(lS,SP.mon), lT===null?'—':pcv(lT,T.mon))}
+        ${dong('Số ngày có số', tr0(G.ngay), tr0(SP.ngay), tr0(X.ngay), tr0(T.ngay))}
+        ${dong('Số đơn', tr0(G.don), tr0(SP.don), X.don?tr0(X.don):'<span class="mute">chưa có</span>', tr0(T.don))}
+        ${dong('Tiền món (tr)', tr1(G.mon/1e6), tr1(SP.mon/1e6), tr1(X.mon/1e6), tr1(T.mon/1e6), 1)}
+        ${dong('Tiền mỗi đơn (đ)', G.don?tr0(G.mon/G.don):'—', SP.don?tr0(SP.mon/SP.don):'—', X.don?tr0(X.mon/X.don):'—', T.don?tr0(T.mon/T.don):'—')}
+        ${dong('Khuyến mãi quán chịu (tr)', tr1(G.km/1e6), tr1(SP.km/1e6), tr1(X.km/1e6), tr1(T.km/1e6))}
+        ${dong('Doanh thu sau khuyến mãi (tr)', tr1(G.sauKm/1e6), tr1(SP.sauKm/1e6), tr1(X.sauKm/1e6), tr1(T.sauKm/1e6))}
+        ${dong('Hoa hồng sàn (tr)', tr1(G.hh/1e6), tr1(SP.hh/1e6), tr1(X.hh/1e6), tr1(T.hh/1e6))}
+        ${dong('% hoa hồng trên doanh thu sau khuyến mãi', pcv(G.hh,G.sauKm), pcv(SP.hh,SP.sauKm), pcv(X.hh,X.sauKm), pcv(T.hh,T.sauKm))}
+        ${dong('Thực nhận (tr)', tr1(G.thu/1e6), tr1(SP.thu/1e6), tr1(X.thu/1e6), tr1(T.thu/1e6), 1)}
+        ${dong('Quảng cáo (tr)', tr1(G.ads/1e6), tr1(SP.ads/1e6), '<span class="mute">chưa có</span>', tr1(T.ads/1e6))}
+        ${dong('% quảng cáo trên tiền món', pcv(G.ads,G.mon), pcv(SP.ads,SP.mon), '—', pcv(T.ads,T.mon))}
+        ${dong('Vốn món (tr)', trv(vG), trv(vS), '<span class="mute">chưa có</span>', trv(vT))}
+        ${dong('Lãi còn lại (tr)', trv(lG), trv(lS), '<span class="mute">chưa có</span>', trv(lT), 1)}
+        ${dong('% lãi trên tiền món', lG===null?'—':pcv(lG,G.mon), lS===null?'—':pcv(lS,SP.mon), '—', lT===null?'—':pcv(lT,T.mon))}
       </tbody>
     </table></div>
-    <p class="note" style="margin:10px 0 0">% hoa hồng tính trên doanh thu sau khi trừ khuyến mãi quán chịu — đúng cách sàn tính. Lấy trên giá niêm yết sẽ ra thấp hơn mức thật. Vốn món lấy từ dòng món của D5 kênh Grab và ShopeeFood nhân giá vốn mang về (kỳ giá vốn T10/2026, đã gồm VAT đầu vào). Lãi ở đây chưa trừ nhân sự, mặt bằng, bao bì ngoài định mức và VAT phải nộp.</p>
+    <p class="note" style="margin:10px 0 0">% hoa hồng tính trên doanh thu sau khi trừ khuyến mãi quán chịu — đúng cách sàn tính. Lấy trên giá niêm yết sẽ ra thấp hơn mức thật. Vốn món lấy từ dòng món của D5 kênh Grab và ShopeeFood nhân giá vốn mang về (kỳ giá vốn T10/2026, đã gồm VAT đầu vào). Lãi ở đây chưa trừ nhân sự, mặt bằng, bao bì ngoài định mức và VAT phải nộp. Cột Tổng của vốn và lãi chỉ gồm Grab và ShopeeFood. BeFood chưa có nguồn báo cáo nào.</p>
   </div>
 
   <div class="card" style="margin-top:12px">
