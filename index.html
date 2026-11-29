@@ -396,7 +396,7 @@ const head = (k,t,s,act='') => `<div class="head"><div><div class="kicker">${k}<
 const tre = v => MO.includes(v.trang_thai) && v.han_xong && v.han_xong < hnay();
 
 let S = {me:null, viec:[], du_an:[], nguoi:[], mang:[], view:'tong-quan', loc:{tt:'mo',nhom:'',nguoi:'',q:''}, thang:new Date(), nhat_ky:[], luc:null, mo:{},
-  dt:[], ngay:[], chiso:[], ghichu:[], mt:[], gio:[], gioTh:null, thangSo:null};
+  dt:[], ngay:[], chiso:[], ghichu:[], mt:[], gio:[], gioTh:null, thangSo:null, mon:[], monTh:null, monKenh:null};
 
 function toast(msg){
   const el=document.createElement('div'); el.className='toast'; el.textContent=msg;
@@ -483,7 +483,7 @@ function batRealtime(){
 
 /* ============ KHUNG ============ */
 const NHOM = [
-  ['Số', [['tong-quan','Tổng quan'],['doanh-thu','Doanh thu']]],
+  ['Số', [['tong-quan','Tổng quan'],['doanh-thu','Doanh thu'],['mon','Món']]],
   ['Công việc', [['viec','Việc'],['lich','Lịch']]],
   ['Theo dõi', [['du_an','Dự án'],['mang','Mảng']]],
   ['Quản trị', [['nguoi','Người'],['nhat_ky','Nhật ký']]]
@@ -542,7 +542,7 @@ function veKhung(){
   $('#menuBtn').onclick=()=>{$('#side').classList.add('open');$('#scrim').hidden=false;$('#menuBtn').setAttribute('aria-expanded','true')};
   $('#sideClose').onclick=$('#scrim').onclick=()=>{$('#side').classList.remove('open');$('#scrim').hidden=true;$('#menuBtn').setAttribute('aria-expanded','false')};
   $('#thoat').addEventListener('click', async ()=>{ await sb.auth.signOut(); veDangNhap(); });
-  (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,viec:veViec, du_an:veDuAn, mang:veMang, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
+  (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,mon:veMon,viec:veViec, du_an:veDuAn, mang:veMang, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
 }
 
 /* ============ SỐ: CÔNG CỤ CHUNG ============ */
@@ -818,6 +818,108 @@ function veGio(chiNhanh){
       <div class="v"><b>${tr1(tien/1e6)}</b> tr · ${tr0(bill)} bill · ${tr1(tien/1e6/tongN)} tr/ngày</div></div>`;
   }).join('')}</div>
   <p class="note" style="margin:12px 0 0">Cộng ${tongN} ngày có số giờ trong ${tenTh(S.thangSo)}.</p>`;
+}
+
+/* ============ MÓN ============ */
+async function taiMon(th){
+  if(S.monTh===th) return;
+  const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
+  const sau=d.toISOString().slice(0,10);
+  const r=await sb.from('mon_ngay').select('*').gte('ngay',th+'-01').lt('ngay',sau);
+  S.mon=r.data||[]; S.monTh=th;
+}
+
+function veMon(){
+  if(!coSo()){
+    $('#main').innerHTML=`<div class="view">${head('Số','Món','')}
+    <div class="card"><div class="empty"><b>Tài khoản của bạn không xem được số món</b>Mục này chỉ mở cho Chủ và Quản lý.</div></div></div>`;
+    return;
+  }
+  const ths=cacThang();
+  if(!S.thangSo || !ths.includes(S.thangSo)) S.thangSo=thangMoi();
+  $('#main').innerHTML=`<div class="view">
+  ${head('Số','Món','Từng món theo ngày, chi nhánh và kênh. Lấy từ dòng món của D5, chỉ tính dòng có tiền, bỏ phí giao hàng.',
+    ths.length>1?`<div class="seg" id="segTh">${ths.map(t=>`<button type="button" data-t="${t}" class="${t===S.thangSo?'on':''}">${tenTh(t)}</button>`).join('')}</div>`:'')}
+  <div id="monBody"><div class="card"><div class="empty">Đang lấy số món…</div></div></div></div>`;
+  const segTh=$('#segTh'); if(segTh) segTh.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-t]'); if(!b) return; S.thangSo=b.dataset.t; S.monTh=null; veMon(); });
+  taiMon(S.thangSo).then(veMonThan).catch(e=>{ $('#monBody').innerHTML='<div class="card"><div class="empty">Không lấy được số món.</div></div>'; console.error(e); });
+}
+
+function veMonThan(){
+  const el=$('#monBody'); if(!el) return;
+  const ds=(S.mon||[]).filter(m=>S.monKenh?m.kenh===S.monKenh:true);
+  if(!ds.length){ el.innerHTML='<div class="card"><div class="empty"><b>Chưa có số món cho tháng này</b></div></div>'; return; }
+  const tong=ds.reduce((s,m)=>s+Number(m.tien_thuc||0),0);
+  const ngays=[...new Set((S.mon||[]).map(m=>m.ngay))].sort();
+
+  const gomTheo=(key)=>{ const o={};
+    ds.forEach(m=>{ const k=m[key]||'—'; if(!o[k]) o[k]={tien:0,sl:0,bill:0,ten:m.ten_mon};
+      o[k].tien+=Number(m.tien_thuc||0); o[k].sl+=Number(m.so_luong||0); o[k].bill+=Number(m.so_bill||0); });
+    return Object.entries(o).sort((a,b)=>b[1].tien-a[1].tien); };
+  const theoMon=gomTheo('ma_hang'), theoNhom=gomTheo('nhom_mon');
+  const maxMon=theoMon.length?theoMon[0][1].tien:1, maxNhom=theoNhom.length?theoNhom[0][1].tien:1;
+
+  // nua thang sau so nua truoc, theo ma hang
+  const giua=ngays[Math.floor(ngays.length/2)];
+  const sau={}, truoc={};
+  ds.forEach(m=>{ const o=m.ngay>=giua?sau:truoc; o[m.ma_hang]=(o[m.ma_hang]||0)+Number(m.tien_thuc||0); });
+  const ten={}; ds.forEach(m=>ten[m.ma_hang]=m.ten_mon);
+  const doi=[...new Set([...Object.keys(sau),...Object.keys(truoc)])]
+    .map(k=>({k, ten:ten[k], s:(sau[k]||0)/1e6, t:(truoc[k]||0)/1e6, d:((sau[k]||0)-(truoc[k]||0))/1e6}))
+    .filter(r=>Math.abs(r.d)>=0.5).sort((a,b)=>b.d-a.d);
+  const len=Math.min(6,Math.ceil(doi.length/2));
+
+  // ban kem tu chi_so
+  const cs={}; (S.chiso||[]).filter(c=>thCua(c.ngay)===S.thangSo).forEach(c=>{ (cs[c.ngay]=cs[c.ngay]||{})[c.khoa]=Number(c.gia_tri); });
+  const nk=Object.keys(cs).filter(d=>cs[d].bill_le).sort();
+  const bk=nk.length?nk.slice(-7).reduce((a,d)=>({le:a.le+cs[d].bill_le, nuoc:a.nuoc+cs[d].bill_co_nuoc, xoi:a.xoi+cs[d].bill_co_xoi,
+        tc:a.tc+(cs[d].bill_tc||0), tcn:a.tcn+(cs[d].bill_tc_co_nuoc||0)}),{le:0,nuoc:0,xoi:0,tc:0,tcn:0}):null;
+
+  el.innerHTML=`
+  <div class="stats">
+    <div class="card stat hero"><div class="lb">Tiền từ món ${tenTh(S.thangSo)}${S.monKenh?' · '+KENH[S.monKenh]:''}</div>
+      <div class="v">${tr1(tong/1e6)} <small>tr</small></div>
+      <div class="c">${theoMon.length} món bán được · ${ngays.length} ngày</div></div>
+    <div class="card stat"><div class="lb">Món bán chạy nhất</div>
+      <div class="v" style="font-size:16px">${esc(theoMon[0][1].ten||'')}</div>
+      <div class="c">${tr1(theoMon[0][1].tien/1e6)} tr · ${tr0(theoMon[0][1].sl)} phần</div></div>
+    ${bk?`<div class="card stat"><div class="lb">Bill có kèm nước · 7 ngày gần nhất</div>
+      <div class="v">${pc1(bk.nuoc/bk.le*100)}</div>
+      <div class="c">${tr0(bk.nuoc)}/${tr0(bk.le)} bill khách lẻ · tại chỗ ${tr0(bk.tcn)}/${tr0(bk.tc)}</div></div>
+    <div class="card stat"><div class="lb">Bill có kèm xôi · 7 ngày gần nhất</div>
+      <div class="v">${pc1(bk.xoi/bk.le*100)}</div>
+      <div class="c">${tr0(bk.xoi)}/${tr0(bk.le)} bill khách lẻ</div></div>`:''}
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Theo nhóm món</h2><p>Tiền thực thu, đã trừ giảm giá của sàn.</p></div>
+      <div class="seg" id="segK"><button type="button" data-k="" class="${S.monKenh?'':'on'}">Mọi kênh</button>${Object.keys(KENH).map(k=>`<button type="button" data-k="${k}" class="${S.monKenh===k?'on':''}">${KENH[k]}</button>`).join('')}</div></div>
+    <div class="hbar">${theoNhom.slice(0,14).map(([n,v])=>`<div class="hb"><div class="l">${esc(n)}</div>
+      <div class="b"><i style="width:${v.tien/maxNhom*100}%"></i></div>
+      <div class="v"><b>${tr1(v.tien/1e6)}</b> tr · ${tr0(v.sl)} phần</div></div>`).join('')}</div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>20 món thu nhiều nhất</h2><p>Trong ${theoMon.length} món bán được tháng ${tenTh(S.thangSo).slice(1)}.</p></div></div>
+    <div class="hbar">${theoMon.slice(0,20).map(([,v])=>`<div class="hb"><div class="l">${esc(v.ten||'')}</div>
+      <div class="b"><i style="width:${v.tien/maxMon*100}%"></i></div>
+      <div class="v"><b>${tr1(v.tien/1e6)}</b> tr · ${tr0(v.sl)} phần · ${tr0(v.bill)} bill</div></div>`).join('')}</div>
+  </div>
+
+  ${doi.length?`<div class="grid2">
+    <div class="card"><div class="card-h"><div><h2>Lên nhiều nhất</h2><p>Từ ${dmy(giua)} so với trước đó, cùng số ngày.</p></div></div>
+      <div class="tbl"><table><thead><tr><th>Món</th><th style="text-align:right">Trước</th><th style="text-align:right">Sau</th><th style="text-align:right">Chênh</th></tr></thead>
+      <tbody>${doi.slice(0,len).map(r=>`<tr><td>${esc(r.ten||'')}</td><td style="text-align:right">${tr1(r.t)}</td><td style="text-align:right">${tr1(r.s)}</td><td style="text-align:right;color:var(--ok)"><b>+${tr1(r.d)}</b></td></tr>`).join('')}</tbody></table></div></div>
+    <div class="card"><div class="card-h"><div><h2>Xuống nhiều nhất</h2><p>Đơn vị: triệu đồng.</p></div></div>
+      <div class="tbl"><table><thead><tr><th>Món</th><th style="text-align:right">Trước</th><th style="text-align:right">Sau</th><th style="text-align:right">Chênh</th></tr></thead>
+      <tbody>${doi.slice(-len).reverse().map(r=>`<tr><td>${esc(r.ten||'')}</td><td style="text-align:right">${tr1(r.t)}</td><td style="text-align:right">${tr1(r.s)}</td><td style="text-align:right;color:var(--bad)"><b>${tr1(r.d)}</b></td></tr>`).join('')}</tbody></table></div></div>
+  </div>`:''}
+
+  <div class="foot">Chưa ghép giá vốn nên chưa có lãi từng món, chưa xếp được nhóm bán chạy — lãi cao. Giá vốn nằm ở sheet "MỀM | FOOD COST | Menu engineering"; ghép xong mới làm được phần đó.</div>`;
+
+  $('#segK').addEventListener('click',e=>{ const b=e.target.closest('button[data-k]'); if(!b) return;
+    S.monKenh=b.dataset.k||null; veMonThan(); });
 }
 
 /* ============ VIỆC ============ */
