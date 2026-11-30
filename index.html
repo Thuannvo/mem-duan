@@ -372,6 +372,36 @@ tr[data-id]:hover td{background:var(--soft)}
 .dl dd{margin:3px 0 0;font-size:12.5px}
 .dl dd.wrap{white-space:pre-wrap}
 @media (max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats>.hero{grid-column:1/-1}}
+
+/* ===== Bảng điều khiển (30/11): biểu đồ cột + khối đánh giá ===== */
+.ctwrap{margin-top:2px}
+.ct{width:100%;display:block}
+.ctb{fill:#4d9d75}
+.ctb.mo{fill:#e0b0a8}
+.ctv{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:5 4;opacity:.8}
+.ctx{display:flex;margin-top:5px;font-size:9.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ctx span{text-align:center;overflow:hidden;flex:none}
+.ctleg{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:11.5px;color:var(--muted);align-items:center}
+.ctleg i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+.ctleg i.s1{background:#4d9d75}.ctleg i.s2{background:#e0b0a8}
+.dgl{display:grid;gap:11px}
+.dgrow{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.55}
+.dgd{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--muted)}
+.dgrow.ok .dgd{background:var(--ok)}.dgrow.warn .dgd{background:var(--warn)}.dgrow.bad .dgd{background:var(--bad)}
+.tx-ok{color:var(--ok)}.tx-bad{color:var(--bad)}.tx-warn{color:var(--warn)}
+@media(max-width:720px){
+  .dgrow{font-size:12.5px}
+  /* trên điện thoại cho thanh xuống dòng riêng, đừng bóp còn 60px */
+  .hb{grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
+  .hb .l{grid-column:1}
+  .hb .v{grid-column:2;text-align:right}
+  .hb .b{grid-column:1 / -1;height:11px}
+}
+/* Bảng rộng phải cuộn ngang TRONG thẻ, đừng đẩy cả trang rộng ra.
+   Cột của .view trước đây tự nở theo nội dung rộng nhất → trên điện thoại
+   cả trang bị kéo ngang (màn Food App cũ 868px trên màn hình 390px). */
+.view{grid-template-columns:minmax(0,1fr)}
+.view>*,.card,.stats>*{min-width:0}
 </style>
 </head>
 <body>
@@ -406,7 +436,8 @@ const head = (k,t,s,act='') => `<div class="head"><div><div class="kicker">${k}<
 const tre = v => MO.includes(v.trang_thai) && v.han_xong && v.han_xong < hnay();
 
 let S = {me:null, viec:[], du_an:[], nguoi:[], mang:[], view:'tong-quan', loc:{tt:'mo',nhom:'',nguoi:'',q:''}, thang:new Date(), nhat_ky:[], luc:null, mo:{},
-  dt:[], ngay:[], chiso:[], ghichu:[], mt:[], gio:[], gioTh:null, thangSo:null, mon:[], monTh:null, monKenh:null, app:null, appQc:null, von:null, thangApp:null, monKy:{}, appSo:undefined, appCungKi:true};
+  dt:[], ngay:[], chiso:[], ghichu:[], mt:[], gio:[], gioTh:null, thangSo:null, mon:[], monTh:null, monKenh:null, app:null, appQc:null, von:null, thangApp:null, monKy:{}, appSo:undefined, appCungKi:true,
+  cn:null, vonTc:null, tenMon:null};
 
 function toast(msg){
   const el=document.createElement('div'); el.className='toast'; el.textContent=msg;
@@ -493,22 +524,29 @@ async function taiDuLieu(){
   const {data:{session}} = await sb.auth.getSession();
   const user = session && session.user;
   if(!user) return false;
-  const [me, viec, du_an, nguoi, mang, dt, ngayB, chiso, ghichu, mt] = await Promise.all([
+  const [me, viec, du_an, nguoi, mang, dt, ngayB, chiso, ghichu, mt, appB, qcB, vonB] = await Promise.all([
     sb.from('nguoi_dung').select('*').eq('id',user.id).maybeSingle(),
     sb.from('viec').select('*').order('han_xong',{ascending:true}),
     sb.from('du_an').select('*').order('id'),
     sb.from('nguoi_dung').select('id,ho_ten,email,vai,bo_phan,chi_nhanh,dang_lam').order('ho_ten'),
     sb.from('mang').select('*').order('thu_tu'),
     layHet(o=>sb.from('doanh_thu').select('ngay,kenh,tien_tr',o).order('ngay').order('id')),
-    layHet(o=>sb.from('ngay').select('ngay,trang_thai,bill,chi_nhanh_vnd,chi_nhanh_le_vnd',o).order('ngay')),
+    layHet(o=>sb.from('ngay').select('ngay,trang_thai,bill,chi_nhanh_vnd,chi_nhanh_le_vnd,chi_nhanh_bill',o).order('ngay')),
     layHet(o=>sb.from('chi_so').select('ngay,khoa,gia_tri',o).order('ngay').order('id')),
     sb.from('ghi_chu_ngay').select('*').order('ngay'),
-    sb.from('muc_tieu').select('*')
+    sb.from('muc_tieu').select('*'),
+    layHet(o=>sb.from('app_ngay').select('ngay,nen_tang,chi_nhanh,so_don,tien_mon,km_quan,hoa_hong,thuc_thu,qc_grab',o).order('ngay').order('id'), 1000, 2),
+    layHet(o=>sb.from('app_qc').select('ngay,nen_tang,qc_da_tieu',o).order('ngay').order('id')),
+    layHet(o=>sb.from('gia_von_mon').select('ma_hang,ten_mon,gia_von_mv,gia_von_tc',o).order('ma_hang'))
   ]);
   if(me.error) throw me.error;
   S.me = me.data || {id:user.id, ho_ten:user.email, email:user.email, vai:'nhan_vien'};
   S.viec = viec.data || []; S.du_an = du_an.data || []; S.nguoi = nguoi.data || []; S.mang = mang.data || [];
   S.dt = dt || []; S.ngay = ngayB || []; S.chiso = chiso || []; S.ghichu = ghichu.data || []; S.mt = mt.data || [];
+  S.app = appB || []; S.appQc = qcB || []; S.von = {}; S.vonTc = {}; S.tenMon = {};
+  (vonB||[]).forEach(r=>{ S.von[r.ma_hang]=Number(r.gia_von_mv||0);
+    if(r.gia_von_tc!==null && r.gia_von_tc!==undefined) S.vonTc[r.ma_hang]=Number(r.gia_von_tc);
+    if(r.ten_mon) S.tenMon[r.ma_hang]=r.ten_mon; });
   S.nhat_ky = null; // chi lay khi mo man Nhat ky
   S.luc = new Date();
   return true;
@@ -535,7 +573,7 @@ function batRealtime(){
 
 /* ============ KHUNG ============ */
 const NHOM = [
-  ['Số', [['tong-quan','Tổng quan'],['doanh-thu','Doanh thu'],['mon','Món'],['app','Food App']]],
+  ['Số', [['tong-quan','Tổng quan'],['doanh-thu','Doanh thu'],['hieu-qua','Hiệu quả kênh'],['mon','Món'],['app','Food App']]],
   ['Công việc', [['viec','Việc'],['lich','Lịch']]],
   ['Theo dõi', [['du_an','Dự án'],['mang','Mảng']]],
   ['Quản trị', [['nguoi','Người'],['nhat_ky','Nhật ký']]]
@@ -543,6 +581,7 @@ const NHOM = [
 function mucChoVai(){
   const laChu=S.me.vai==='chu', ql=S.me.vai==='quan_ly';
   return NHOM.map(([lb,ms])=>[lb,ms.filter(([k])=>{
+    if(k==='doanh-thu'||k==='hieu-qua'||k==='mon'||k==='app') return laChu||ql;
     if(k==='mang') return laChu||ql;
     if(k==='nguoi'||k==='nhat_ky') return laChu;
     return true;
@@ -563,7 +602,7 @@ function navTrong(){
   }).join('');
 }
 function veNoiDung(){
-  (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,mon:veMon,app:veApp,viec:veViec,
+  (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,'hieu-qua':veHieuQua,mon:veMon,app:veApp,viec:veViec,
      du_an:veDuAn, mang:veMang, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
 }
 function veKhung(){
@@ -721,24 +760,239 @@ function hangBar(ten, da, dich, phu){
     <div class="v"><b>${tr1(da)}</b>${dich?` / ${tr1(dich)} tr · <span class="${denP(p)}">${pc1(p)}</span>`:' tr'}${phu?` · ${phu}`:''}</div></div>`;
 }
 
+/* ============ DÙNG CHUNG CHO CÁC MÀN SỐ ============ */
+/* Biểu đồ cột: ds = [{nhan, gt, mo}], vach = mức kẻ ngang (cùng đơn vị gt) */
+function veCot(ds, vach, caoPx){
+  if(!ds.length) return '<div class="empty">Chưa có số để vẽ</div>';
+  const W=Math.max(320, ds.length*26), H=caoPx||150, L=0, B=22;
+  const max=Math.max(vach||0, ...ds.map(d=>d.gt||0), 1);
+  const cao=g=>Math.max(1,(g||0)/max*(H-B-6));
+  const rong=W/ds.length, w=Math.min(18, rong*0.66);
+  const yv = vach ? (H-B-vach/max*(H-B-6)) : null;
+  return `<div class="ctwrap"><svg class="ct" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" style="height:${H}px">
+    ${ds.map((d,i)=>{const h=cao(d.gt), x=L+i*rong+(rong-w)/2;
+      return `<rect x="${x.toFixed(1)}" y="${(H-B-h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3"
+        class="ctb${d.mo?' mo':''}"><title>${esc(d.nhan)}: ${tr1(d.gt)}</title></rect>`}).join('')}
+    ${yv!==null?`<line x1="0" y1="${yv.toFixed(1)}" x2="${W}" y2="${yv.toFixed(1)}" class="ctv"/>`:''}
+  </svg>
+  <div class="ctx">${ds.map((d,i)=>`<span style="width:${(100/ds.length).toFixed(3)}%">${i%Math.ceil(ds.length/10)===0?esc(d.nhan):''}</span>`).join('')}</div></div>`;
+}
+
+/* Khối đánh giá: dong = [{muc:'ok'|'warn'|'bad'|'', tx:'…'}] */
+function veDanhGia(tieu, phu, dong){
+  const d=(dong||[]).filter(x=>x&&x.tx);
+  if(!d.length) return '';
+  return `<div class="card"><div class="card-h"><div><h2>${tieu}</h2><p>${phu||'Máy đọc số trên trang này rồi viết ra. Không có số nào gõ tay.'}</p></div></div>
+  <div class="dgl">${d.map(x=>`<div class="dgrow ${x.muc||''}"><span class="dgd"></span><div>${x.tx}</div></div>`).join('')}</div></div>`;
+}
+const mui = n => (n>0?'tăng':n<0?'giảm':'bằng');
+const dauTr = n => (n>0?'+':n<0?'−':'')+tr1(Math.abs(n));
+
+/* Thanh chọn quán, dùng chung */
+function thanhCN(id){
+  return `<div class="seg" id="${id}"><button type="button" data-cn="" class="${S.cn?'':'on'}">Cả 3 quán</button>${
+    CN.map(c=>`<button type="button" data-cn="${esc(c)}" class="${S.cn===c?'on':''}">${c}</button>`).join('')}</div>`;
+}
+function noiThanhCN(id, lamLai){
+  const el=$('#'+id); if(!el) return;
+  el.addEventListener('click',e=>{ const b=e.target.closest('button[data-cn]'); if(!b) return;
+    S.cn=b.dataset.cn||null; lamLai(); });
+}
+
+/* Số của 1 tháng cho 1 quán. Lấy thẳng từ bảng `ngay` nên là số đúng, không suy ra. */
+function soQuan(th, cn){
+  const ngayT=(S.ngay||[]).filter(n=>thCua(n.ngay)===th).sort((a,b)=>a.ngay<b.ngay?-1:1);
+  const ban=ngayT.filter(n=>n.trang_thai==='ok');
+  const lay=(n,cot)=>Number(((n[cot])||{})[cn]||0);
+  const ngayTien={}; ban.forEach(n=>{ ngayTien[n.ngay]=lay(n,'chi_nhanh_vnd')/1e6; });
+  const tong=ban.reduce((s,n)=>s+lay(n,'chi_nhanh_vnd'),0)/1e6;
+  const le  =ban.reduce((s,n)=>s+lay(n,'chi_nhanh_le_vnd'),0)/1e6;
+  const bill=ban.reduce((s,n)=>s+Number(((n.chi_nhanh_bill)||{})[cn]||0),0);
+  return {th, cn, ngayT, banDuoc:ban, nghi:ngayT.filter(n=>n.trang_thai!=='ok'),
+    tong, le, b2b:tong-le, bill, ngayTien,
+    cuoi: ban.length?ban[ban.length-1]:null,
+    nhip: ban.length? tong/ban.length : null};
+}
+function dtDanhGia(s, sTr){
+  const dg=[];
+  const ds=s.banDuoc.map(n=>({d:n.ngay, v:s.ngayTien[n.ngay]||0})).sort((a,b)=>b.v-a.v);
+  dg.push({muc:'', tx:`${tenTh(s.th)} bán được <b>${tr1(s.tong)} tr</b> trong ${s.banDuoc.length} ngày bán${s.nghi.length?`, ${s.nghi.length} ngày nghỉ bán đã bỏ khỏi mọi phép trung bình`:''}.`});
+  if(ds.length>1) dg.push({muc:'',
+    tx:`Ngày cao nhất ${dmy(ds[0].d)} được ${tr1(ds[0].v)} tr, thấp nhất ${dmy(ds[ds.length-1].d)} được ${tr1(ds[ds.length-1].v)} tr — chênh <b>${tr1(ds[0].v-ds[ds.length-1].v)} tr</b> giữa hai ngày.`});
+  if(s.target) dg.push({muc: denP(s.tong/s.target*100)==='ok'?'ok':(s.tong/s.target>=0.95?'warn':'bad'),
+    tx:`So target cả tháng ${tr1(s.target)} tr thì đang ở <b>${pc1(s.tong/s.target*100)}</b>.`});
+  if(sTr){
+    const d=s.tong-sTr.tong;
+    dg.push({muc: d>=0?'ok':'bad',
+      tx:`So ${tenTh(sTr.th)}: ${tr1(sTr.tong)} → ${tr1(s.tong)} tr, ${mui(d)} <b>${tr1(Math.abs(d))} tr</b> (${pc1(sTr.tong?d/sTr.tong*100:0)}). Số ngày bán hai kỳ có thể khác nhau.`});
+    const ks=Object.keys(KENH).map(k=>({k,a:s.theoKenh[k]||0,b:sTr.theoKenh[k]||0}))
+      .filter(x=>x.b>0).map(x=>({...x,d:x.a-x.b})).sort((a,b)=>a.d-b.d);
+    if(ks.length){ const x=ks[0], y=ks[ks.length-1];
+      if(x.d<0) dg.push({muc:'bad', tx:`Kênh mất nhiều tiền nhất là <b>${KENH[x.k]}</b>: ${tr1(x.b)} → ${tr1(x.a)} tr, mất ${tr1(Math.abs(x.d))} tr.`});
+      if(y.d>0) dg.push({muc:'ok', tx:`Kênh thêm nhiều tiền nhất là <b>${KENH[y.k]}</b>: thêm ${tr1(y.d)} tr.`}); }
+  }
+  const cs=CN.map(c=>({c,v:s.theoCN[c].le,d:s.lay('chi_nhanh',c)})).filter(x=>x.d);
+  if(cs.length){ const bet=[...cs].sort((a,b)=>a.v/a.d-b.v/b.d)[0];
+    dg.push({muc: bet.v/bet.d>=1?'ok':'warn',
+      tx:`Quán xa target nhất là <b>${bet.c}</b>: khách lẻ ${tr1(bet.v)} / ${tr1(bet.d)} tr = ${pc1(bet.v/bet.d*100)}.`}); }
+  if(s.bill>0) dg.push({muc:'', tx:`${tr0(s.bill)} hoá đơn, trung bình <b>${tr0(s.tienMoiBill)}đ</b> mỗi hoá đơn.`});
+  return dg;
+}
+
+function monDanhGia(ds, theoMon, theoNhom, doi, bk, ngays, giua){
+  const dg=[], tong=ds.reduce((s,m)=>s+Number(m.tien_thuc||0),0);
+  dg.push({muc:'', tx:`${theoMon.length} mã hàng bán được trong ${ngays.length} ngày, cộng lại <b>${tr1(tong/1e6)} tr</b>.`});
+  if(theoNhom.length){ const t=theoNhom[0];
+    dg.push({muc:'', tx:`Nhóm bán nhiều tiền nhất là <b>${esc(t[0])}</b>: ${tr1(t[1].tien/1e6)} tr = ${pc1(t[1].tien/tong*100)} tiền món.`}); }
+  const top10=theoMon.slice(0,10).reduce((s,[,v])=>s+v.tien,0);
+  dg.push({muc:'', tx:`10 món bán nhiều tiền nhất gom <b>${pc1(top10/tong*100)}</b> tiền món; ${theoMon.length-10>0?theoMon.length-10:0} món còn lại chia nhau phần kia.`});
+  const nho=theoMon.filter(([,v])=>v.tien<tong*0.001);
+  if(nho.length) dg.push({muc:'warn',
+    tx:`<b>${nho.length} món</b> mỗi món dưới 0,1% tiền món của tháng. Món bán quá ít vẫn tốn chỗ trong bếp và trong menu.`});
+  if(doi&&doi.length){ const l=doi[0], x=doi[doi.length-1];
+    if(l.d>0) dg.push({muc:'ok', tx:`Từ ${dmy(giua)} lên mạnh nhất là <b>${esc(l.ten||'')}</b>: thêm ${tr1(l.d)} tr so nửa đầu tháng.`});
+    if(x.d<0) dg.push({muc:'bad', tx:`Xuống mạnh nhất là <b>${esc(x.ten||'')}</b>: mất ${tr1(Math.abs(x.d))} tr.`}); }
+  if(bk&&bk.le) dg.push({muc: bk.nuoc/bk.le>=0.3?'ok':'warn',
+    tx:`Bảy ngày gần nhất, cứ 100 hoá đơn khách lẻ thì <b>${tr0(bk.nuoc/bk.le*100)}</b> hoá đơn có nước và <b>${tr0(bk.xoi/bk.le*100)}</b> hoá đơn có xôi.`});
+  dg.push({muc:'', tx:`Màn này chưa trừ giá vốn nên chưa phải lãi từng món. Lãi từng món trên app xem ở mục <b>Food App</b>, lãi theo kênh xem ở mục <b>Hiệu quả kênh</b>.`});
+  return dg;
+}
+
 /* ============ TỔNG QUAN ============ */
+function thangTruoc(th){ const c=cacThang(), i=c.indexOf(th); return i>0?c[i-1]:null; }
+
+function tqDanhGia(s, sTr){
+  const dg=[];
+  if(s.can!==null && s.cuoi){
+    const l=s.tong-s.can;
+    dg.push({muc: l>=0?'ok':(s.phanTram>=95?'warn':'bad'),
+      tx:`Tới ${dmy(s.cuoi.ngay)} cần có <b>${tr1(s.can)} tr</b>, đang có <b>${tr1(s.tong)} tr</b> — ${l>=0?'vượt':'thiếu'} <b>${tr1(Math.abs(l))} tr</b>.`});
+  }
+  if(s.target && s.conLai>0 && s.tb7>0){
+    const thieu=s.target-s.tong;
+    const can=thieu/s.conLai;
+    dg.push({muc: can<=s.tb7?'ok':(can<=s.tb7*1.15?'warn':'bad'),
+      tx:`Còn <b>${s.conLai} ngày bán</b>, thiếu <b>${tr1(thieu)} tr</b> → mỗi ngày phải bán <b>${tr1(can)} tr</b>. Bảy ngày bán gần nhất đang ở <b>${tr1(s.tb7)} tr</b> mỗi ngày.`});
+  }
+  if(s.duPhong!==null && s.target) dg.push({muc: s.duPhong>=s.target?'ok':(s.duPhong>=s.target*0.95?'warn':'bad'),
+    tx:`Giữ nhịp 7 ngày gần nhất thì hết tháng được <b>${tr1(s.duPhong)} tr</b>, so target ${tr1(s.target)} tr là ${s.duPhong>=s.target?'vượt':'thiếu'} <b>${tr1(Math.abs(s.duPhong-s.target))} tr</b>.`});
+  if(s.duPhong!==null && s.san) dg.push({muc: s.duPhong>=s.san?'ok':'bad',
+    tx:`Sàn hoà vốn tháng là ${tr1(s.san)} tr. Dự phóng ${s.duPhong>=s.san?'trên sàn':'<b>dưới sàn</b>'} ${tr1(Math.abs(s.duPhong-s.san))} tr${s.duPhong<s.san?' — bán hết tháng vẫn không đủ trả chi phí tháng này.':'.'}`});
+  if(sTr){
+    const ks=Object.keys(KENH).map(k=>({k, a:s.theoKenh[k]||0, b:sTr.theoKenh[k]||0}))
+      .filter(x=>x.b>0).map(x=>({...x, d:x.a-x.b})).sort((a,b)=>a.d-b.d);
+    if(ks.length && ks[0].d<0) dg.push({muc:'bad',
+      tx:`So ${tenTh(sTr.th)}, kênh xuống nhiều nhất là <b>${KENH[ks[0].k]}</b>: ${tr1(ks[0].b)} → ${tr1(ks[0].a)} tr, mất <b>${tr1(Math.abs(ks[0].d))} tr</b> (${pc1(ks[0].d/ks[0].b*100)}).`});
+    const len=ks[ks.length-1];
+    if(len && len.d>0) dg.push({muc:'ok',
+      tx:`Kênh lên nhiều nhất là <b>${KENH[len.k]}</b>: ${tr1(len.b)} → ${tr1(len.a)} tr, thêm <b>${tr1(len.d)} tr</b>.`});
+    const cs=CN.map(c=>({c, a:s.theoCN[c].tong, b:sTr.theoCN[c].tong})).filter(x=>x.b>0)
+      .map(x=>({...x, d:x.a-x.b})).sort((a,b)=>a.d-b.d);
+    if(cs.length && cs[0].d<0) dg.push({muc:'warn',
+      tx:`Quán xuống nhiều nhất là <b>${cs[0].c}</b>: ${tr1(cs[0].b)} → ${tr1(cs[0].a)} tr (${pc1(cs[0].d/cs[0].b*100)}). Hai kỳ có thể khác số ngày bán.`});
+  }
+  if(s.tienMoiBill && sTr && sTr.tienMoiBill){
+    const d=s.tienMoiBill-sTr.tienMoiBill;
+    dg.push({muc:'', tx:`Tiền trung bình mỗi hoá đơn ${tr0(s.tienMoiBill)}đ, ${mui(d)} ${tr0(Math.abs(d))}đ so ${tenTh(sTr.th)}.`});
+  }
+  return dg;
+}
+
+function tqDanhGiaQuan(q, qTr, dich){
+  const dg=[];
+  dg.push({muc:'', tx:`<b>${q.cn}</b> bán được <b>${tr1(q.tong)} tr</b> trong ${q.banDuoc.length} ngày bán, trung bình <b>${tr1(q.nhip||0)} tr</b> mỗi ngày.`});
+  if(dich) dg.push({muc: q.tong>=dich?'ok':(q.tong>=dich*0.95?'warn':'bad'),
+    tx:`Target khách lẻ của quán là ${tr1(dich)} tr. Khách lẻ đang ${tr1(q.le)} tr = <b>${pc1(q.le/dich*100)}</b>.`});
+  if(q.b2b>0.05) dg.push({muc:'', tx:`Trong ${tr1(q.tong)} tr có <b>${tr1(q.b2b)} tr</b> là đơn B2B bấm vào quán này, khách lẻ thật là ${tr1(q.le)} tr.`});
+  if(q.bill>0) dg.push({muc:'', tx:`${tr0(q.bill)} hoá đơn, trung bình <b>${tr0(q.tong*1e6/q.bill)}đ</b> mỗi hoá đơn.`});
+  if(qTr && qTr.tong>0){ const d=q.tong-qTr.tong;
+    dg.push({muc: d>=0?'ok':'bad',
+      tx:`So ${tenTh(qTr.th)}: ${tr1(qTr.tong)} → ${tr1(q.tong)} tr, ${mui(d)} <b>${tr1(Math.abs(d))} tr</b> (${pc1(d/qTr.tong*100)}). Hai kỳ có thể khác số ngày bán.`});
+  }
+  if(q.nghi.length) dg.push({muc:'', tx:`${q.nghi.length} ngày nghỉ bán trong tháng, đã bỏ khỏi mọi phép trung bình.`});
+  return dg;
+}
+
 function veTongQuan(){
   const mo=S.viec.filter(v=>MO.includes(v.trang_thai));
   const qua=mo.filter(tre), tuan=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()+i);return d.toISOString().slice(0,10)});
   const sapToi=mo.filter(v=>tuan.includes(v.han_xong));
   const chay=S.du_an.filter(p=>p.trang_thai==='dang_chay');
   const den=m=>m.den==='ok'?'ok':m.den==='warn'?'warn':m.den==='bad'?'bad':'mute';
-  const coTien = coSo();
-  const s = coTien ? soThang(thangMoi()) : null;
+  const coTien=coSo();
+  const th=coTien?thangMoi():null;
+  const s=coTien?soThang(th):null;
+  const thTr=coTien?thangTruoc(th):null;
+  const sTr=thTr?soThang(thTr):null;
+  const cn=S.cn;
+  const q=(coTien&&cn)?soQuan(th,cn):null;
+  const qTr=(coTien&&cn&&thTr)?soQuan(thTr,cn):null;
+  const dichCN=(coTien&&cn&&s)?s.lay('chi_nhanh',cn):null;
+
+  /* biểu đồ ngày */
+  const cot=coTien? (cn?q.banDuoc:s.banDuoc).map(n=>({
+      nhan: n.ngay.slice(8,10),
+      gt: cn ? (q.ngayTien[n.ngay]||0) : (s.ngayTien[n.ngay]||0)})) : [];
+  const mucNgay = cn ? (dichCN&&s.soNgayBan?dichCN/s.soNgayBan:0)
+                     : (s&&s.target&&s.soNgayBan?s.target/s.soNgayBan:0);
+  const tongHien = cn? q.tong : (s?s.tong:0);
+  const mx=Math.max(...Object.keys(KENH).map(k=>s?(s.theoKenh[k]||0):0),1);
+
   $('#main').innerHTML=`
   <div class="view">
-  ${head('Tổng quan','Hôm nay '+dmy(hnay()), (coTien?'Số bán, việc, dự án và đèn từng mảng':'Việc, dự án và đèn từng mảng')+', lấy lúc '+gio(S.luc)+'.'+(coTien?' Số D5 sơ bộ, chưa đối soát kế toán.':''))}
-  ${coTien && s ? khoiSo(s) : ''}
-  ${coTien && s ? `<div class="card">
-    <div class="card-h"><div><h2>Kênh bán ${tenTh(s.th)}</h2><p>Đã có so với target cả tháng.</p></div>
+  ${head('Tổng quan','Hôm nay '+dmy(hnay()),
+    (coTien?'Số bán, việc, dự án và đèn từng mảng':'Việc, dự án và đèn từng mảng')+', lấy lúc '+gio(S.luc)+'.'+(coTien?' Số D5 sơ bộ, chưa đối soát kế toán.':''))}
+  ${coTien?`<div class="card" style="margin-bottom:12px"><div class="row">${thanhCN('segCnTq')}
+    <span class="note">${cn?'Đang xem riêng '+cn:'Đang xem cả 3 quán cộng lại'}</span></div></div>`:''}
+
+  ${coTien && cn ? `
+  <div class="stats">
+    <div class="card stat hero"><div class="lb">${cn} · ${tenTh(th)} · ${q.banDuoc.length} ngày bán</div>
+      <div class="v">${tr1(q.tong)} <small>tr</small></div>
+      <div class="c">${tr1(q.le)} tr khách lẻ${q.b2b>0.05?` · ${tr1(q.b2b)} tr B2B`:''}</div></div>
+    <div class="card stat"><div class="lb">Trung bình mỗi ngày bán</div>
+      <div class="v">${tr1(q.nhip||0)} <small>tr</small></div>
+      <div class="c">${dichCN&&s.soNgayBan?`Mức cần cho khách lẻ: ${tr1(dichCN/s.soNgayBan)} tr mỗi ngày`:'Chưa có target cho quán này'}</div></div>
+    <div class="card stat"><div class="lb">Hoá đơn</div>
+      <div class="v">${tr0(q.bill)}</div>
+      <div class="c">${q.bill?tr0(q.tong*1e6/q.bill)+'đ mỗi hoá đơn':'chưa có'}</div></div>
+    <div class="card stat"><div class="lb">Target khách lẻ ${tenTh(th)}</div>
+      <div class="v ${dichCN?denP(q.le/dichCN*100):'mute'}">${dichCN?pc1(q.le/dichCN*100):'—'}</div>
+      <div class="c">${dichCN?`${tr1(q.le)} / ${tr1(dichCN)} tr`:'Chưa có target cho quán này'}</div></div>
+  </div>` : (coTien&&s?khoiSo(s):'')}
+
+  ${coTien && cot.length ? `<div class="card">
+    <div class="card-h"><div><h2>Từng ngày ${tenTh(th)}${cn?' · '+cn:''}</h2>
+      <p>Cột là tiền bán mỗi ngày, đơn vị triệu. ${mucNgay?`Vạch ngang là mức cần mỗi ngày ${tr1(mucNgay)} tr.`:''} Ngày nghỉ bán không vẽ.</p></div></div>
+    ${veCot(cot.map(c=>({...c, mo: c.gt<mucNgay})), mucNgay, 160)}
+    <div class="ctleg"><span><i class="s1"></i> đạt mức ngày</span><span><i class="s2"></i> dưới mức ngày</span>
+      <span>Cao nhất ${tr1(Math.max(...cot.map(c=>c.gt)))} tr · thấp nhất ${tr1(Math.min(...cot.map(c=>c.gt)))} tr</span></div>
+  </div>`:''}
+
+  ${coTien && s && !cn ? `<div class="card">
+    <div class="card-h"><div><h2>Kênh bán ${tenTh(th)}</h2>
+      <p>So với target cả tháng${sTr?`, và so ${tenTh(sTr.th)}`:''}.</p></div>
       <a class="btn sm" href="#doanh-thu" data-v="doanh-thu">Xem Doanh thu</a></div>
-    <div class="hbar">${Object.keys(KENH).map(k=>hangBar(KENH[k], s.theoKenh[k]||0, s.lay('kenh',k))).join('')}</div>
-  </div>` : ''}
+    <div class="hbar">${Object.keys(KENH).map(k=>{
+      const a=s.theoKenh[k]||0, b=sTr?(sTr.theoKenh[k]||0):null, d=b===null?null:a-b;
+      return `<div class="hb"><div class="l">${KENH[k]}</div>
+        <div class="b"><i style="width:${a/mx*100}%"></i></div>
+        <div class="v"><b>${tr1(a)}</b> tr${s.lay('kenh',k)?` · ${pc1(a/s.lay('kenh',k)*100)} target`:''}${
+          d===null||!b?'':` <span class="dlt ${d>=0?'up':'dn'}">${dauTr(d)} tr</span>`}</div></div>`}).join('')}</div>
+    <p class="note" style="margin:12px 0 0">Bảng chia kênh chưa tách được theo quán — bảng số theo kênh không có cột chi nhánh. Muốn xem từng quán theo kênh thì mở mục <b>Hiệu quả kênh bán</b>.</p>
+  </div>`:''}
+
+  ${coTien && s && !cn ? `<div class="card">
+    <div class="card-h"><div><h2>Ba quán ${tenTh(th)}</h2><p>Cột trái là khách lẻ, số trong ngoặc là cả B2B bấm vào quán đó.</p></div></div>
+    <div class="hbar">${CN.map(c=>{const v=s.theoCN[c], mc=Math.max(...CN.map(x=>s.theoCN[x].tong),1), dc=s.lay('chi_nhanh',c);
+      return `<div class="hb"><div class="l">${c}</div>
+      <div class="b"><i style="width:${v.le/mc*100}%"></i></div>
+      <div class="v"><b>${tr1(v.le)}</b> tr${v.tong>v.le?` (${tr1(v.tong)})`:''}${dc?` · ${pc1(v.le/dc*100)} target`:''}</div></div>`}).join('')}</div>
+  </div>`:''}
+
+  ${coTien ? veDanhGia('Đánh giá '+tenTh(th)+(cn?' · '+cn:''), 'Máy đọc số trên trang này rồi viết ra. Không có số nào gõ tay.',
+      cn ? tqDanhGiaQuan(q,qTr,dichCN) : tqDanhGia(s,sTr)) : ''}
+
   <div class="card ov-hero">
     <div class="ov-top">
       <div><div class="ov-lb">Việc đang mở</div><div class="ov-big">${num(mo.length)} <small>việc</small></div></div>
@@ -772,6 +1026,7 @@ function veTongQuan(){
   </div>`;
   $$('#main .item[data-id]').forEach(el=>el.addEventListener('click',()=>formViec(S.viec.find(v=>v.id===el.dataset.id))));
   const lk=$('#main a[data-v]'); if(lk) lk.addEventListener('click',e=>{e.preventDefault();S.view='doanh-thu';veKhung();window.scrollTo(0,0);});
+  noiThanhCN('segCnTq', veTongQuan);
 }
 
 /* ============ DOANH THU ============ */
@@ -849,6 +1104,8 @@ function veDoanhThu(){
     </table></div>
   </div>
 
+  <div id="dtDanhGia"></div>
+
   <div class="foot">Nguồn: D5 iPOS, nạp vào Supabase mỗi sáng. Target lấy từ bảng <b>muc_tieu</b>, chép từ MEM_CORE mục 4 — đổi target thì phải đổi cả hai nơi.</div>
   </div>`;
 
@@ -859,6 +1116,8 @@ function veDoanhThu(){
     $$('#segCN button').forEach(x=>x.classList.toggle('on',x===b));
     veGio(b.dataset.c);
   });
+  const elDg=$('#dtDanhGia'); if(elDg) elDg.innerHTML=veDanhGia('Tổng kết '+tenTh(s.th),
+    'Máy đọc số trên trang này rồi viết ra.', dtDanhGia(s, thangTruoc(s.th)?soThang(thangTruoc(s.th)):null));
   taiGio(S.thangSo).then(()=>veGio('')).catch(e=>{ const el=$('#khungGio'); if(el) el.innerHTML='<div class="empty">Không lấy được số giờ.</div>'; console.error(e); });
 }
 
@@ -890,7 +1149,7 @@ async function taiMon(th){
   if(S.monTh===th) return;
   const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
   const sau=d.toISOString().slice(0,10);
-  S.mon = await layHet(o=>sb.from('mon_ngay').select('ngay,ma_hang,ten_mon,nhom_mon,kenh,so_luong,tien_thuc,so_bill',o).gte('ngay',th+'-01').lt('ngay',sau).order('id'), 1000, 10);
+  S.mon = await layHet(o=>sb.from('mon_ngay').select('ngay,chi_nhanh,ma_hang,ten_mon,nhom_mon,kenh,so_luong,tien_thuc,so_bill',o).gte('ngay',th+'-01').lt('ngay',sau).order('id'), 1000, 10);
   S.monTh = th;
 }
 
@@ -981,10 +1240,156 @@ function veMonThan(){
       <tbody>${doi.slice(-len).reverse().map(r=>`<tr><td>${esc(r.ten||'')}</td><td style="text-align:right">${tr1(r.t)}</td><td style="text-align:right">${tr1(r.s)}</td><td style="text-align:right;color:var(--bad)"><b>${tr1(r.d)}</b></td></tr>`).join('')}</tbody></table></div></div>
   </div>`:''}
 
+  <div id="monDanhGia"></div>
+
   <div class="foot">Chưa ghép giá vốn nên chưa có lãi từng món, chưa xếp được nhóm bán chạy — lãi cao. Giá vốn nằm ở sheet "MỀM | FOOD COST | Menu engineering"; ghép xong mới làm được phần đó.</div>`;
 
+  const em=$('#monDanhGia'); if(em) em.innerHTML=veDanhGia('Tổng kết món '+tenTh(S.thangSo),
+    'Máy đọc số trên trang này rồi viết ra.', monDanhGia(ds, theoMon, theoNhom, doi, bk, ngays, giua));
   $('#segK').addEventListener('click',e=>{ const b=e.target.closest('button[data-k]'); if(!b) return;
     S.monKenh=b.dataset.k||null; veMonThan(); });
+}
+
+/* ============ HIỆU QUẢ KÊNH BÁN ============ */
+/* Tiền món lấy từ dòng món D5 cho MỌI kênh (một gốc duy nhất).
+   Hoa hồng sàn tính theo TỶ LỆ THẬT đọc từ mail sàn: hoa_hong / (tien_mon − km_quan).
+   Quảng cáo lấy số tuyệt đối: Grab ở app_ngay.qc_grab, Shopee ở app_qc.qc_da_tieu. */
+const APP_KENH = {grab:'grab', shopee:'shopee', xanhsm:'others'};
+
+function hqKenh(th, cn){
+  const o={}; Object.keys(KENH).forEach(k=>o[k]={ban:0,von:0,sl:0,hh:0,qc:0,tyHH:null,
+    thieuVon:0, maThieu:new Set(), qcTheoQuan:true});
+  (S.mon||[]).forEach(m=>{
+    if(thCua(m.ngay)!==th) return;
+    if(cn && m.chi_nhanh!==cn) return;
+    const k=o[m.kenh]; if(!k) return;
+    const t=Number(m.tien_thuc||0), sl=Number(m.so_luong||0);
+    k.ban+=t; k.sl+=sl;
+    const gv = m.kenh==='onsite' ? (S.vonTc||{})[m.ma_hang] : (S.von||{})[m.ma_hang];
+    if(gv===undefined || gv===null){ k.thieuVon+=t; k.maThieu.add(m.ma_hang); }
+    else k.von += sl*Number(gv);
+  });
+  const aT=(S.app||[]).filter(r=>thCua(r.ngay)===th && (!cn || r.chi_nhanh===cn));
+  Object.keys(APP_KENH).forEach(nen=>{
+    const k=o[APP_KENH[nen]]; if(!k) return;
+    const rs=aT.filter(r=>r.nen_tang===nen);
+    const sauKm=rs.reduce((s,r)=>s+Number(r.tien_mon||0)-Number(r.km_quan||0),0);
+    const hh=rs.reduce((s,r)=>s+Number(r.hoa_hong||0),0);
+    if(sauKm>0){ k.tyHH = hh/sauKm; k.hh += k.ban*k.tyHH; }
+    k.qc += rs.reduce((s,r)=>s+Number(r.qc_grab||0),0);
+  });
+  /* Quảng cáo Shopee: bảng app_qc không có cột chi nhánh */
+  const qcSP=(S.appQc||[]).filter(r=>thCua(r.ngay)===th && r.nen_tang==='shopee')
+    .reduce((s,r)=>s+Number(r.qc_da_tieu||0),0);
+  if(cn){ o.shopee.qcTheoQuan=false; } else { o.shopee.qc += qcSP; }
+  Object.keys(o).forEach(k=>{
+    const x=o[k];
+    x.coVon = x.ban>0 && x.thieuVon < x.ban;      /* có đủ giá vốn để nói chuyện lãi */
+    x.conLai = x.coVon ? x.ban - x.von - x.hh - x.qc : null;
+    x.tren100 = (x.conLai!==null && x.ban>0) ? x.conLai/x.ban*1e5 : null;
+    x.pcThieu = x.ban>0 ? x.thieuVon/x.ban*100 : 0;
+  });
+  o._tong={ban:0,von:0,hh:0,qc:0,thieuVon:0};
+  Object.keys(KENH).forEach(k=>{ ['ban','von','hh','qc','thieuVon'].forEach(c=>o._tong[c]+=o[k][c]); });
+  o._tong.conLai=o._tong.ban-o._tong.von-o._tong.hh-o._tong.qc;
+  o._tong.tren100=o._tong.ban>0?o._tong.conLai/o._tong.ban*1e5:null;
+  return o;
+}
+
+function veHieuQua(){
+  if(!coSo()){ $('#main').innerHTML=`<div class="view">${head('Số','Hiệu quả kênh bán','')}
+    <div class="card"><div class="empty"><b>Tài khoản của bạn không xem được số tiền</b></div></div></div>`; return; }
+  const ths=cacThang();
+  if(!S.thangSo || !ths.includes(S.thangSo)) S.thangSo=thangMoi();
+  $('#main').innerHTML=`<div class="view">
+  ${head('Số','Hiệu quả kênh bán','Bán 100.000đ qua mỗi kênh thì còn lại bao nhiêu sau tiền nguyên liệu món, hoa hồng sàn và quảng cáo.',
+    ths.length>1?`<div class="seg" id="segTh">${ths.map(t=>`<button type="button" data-t="${t}" class="${t===S.thangSo?'on':''}">${tenTh(t)}</button>`).join('')}</div>`:'')}
+  <div class="card" style="margin-bottom:12px"><div class="row">${thanhCN('segCnHq')}</div></div>
+  <div id="hqBody"><div class="card"><div class="empty">Đang lấy dòng món…</div></div></div></div>`;
+  const sg=$('#segTh'); if(sg) sg.addEventListener('click',e=>{const b=e.target.closest('button[data-t]');
+    if(!b) return; S.thangSo=b.dataset.t; S.monTh=null; veHieuQua(); });
+  noiThanhCN('segCnHq', veHieuQuaThan);
+  taiMon(S.thangSo).then(veHieuQuaThan)
+    .catch(e=>{ console.error(e); const el=$('#hqBody');
+      if(el) el.innerHTML='<div class="card"><div class="empty">Không lấy được dòng món.</div></div>'; });
+}
+
+function veHieuQuaThan(){
+  const el=$('#hqBody'); if(!el) return;
+  const th=S.thangSo, cn=S.cn, o=hqKenh(th,cn), T=o._tong;
+  if(!T.ban){ el.innerHTML='<div class="card"><div class="empty"><b>Chưa có dòng món cho tháng này</b></div></div>'; return; }
+  /* xếp kênh giữ lại nhiều nhất lên đầu; kênh chưa có giá vốn xuống cuối */
+  const ks=Object.keys(KENH).filter(k=>o[k].ban>0).sort((a,b)=>{
+    const x=o[a].tren100, y=o[b].tren100;
+    if(x===null && y===null) return o[b].ban-o[a].ban;
+    if(x===null) return 1; if(y===null) return -1;
+    return y-x; });
+  const tr=v=>tr1(v/1e6);
+  const dong=k=>{ const x=o[k];
+    return `<tr><td>${KENH[k]}</td>
+      <td class="n">${tr(x.ban)}</td>
+      <td class="n">${x.coVon?tr(x.von):'<span class="mute">chưa có</span>'}</td>
+      <td class="n">${x.hh?tr(x.hh):'—'}${x.tyHH?`<small class="mute"> ${pc1(x.tyHH*100)}</small>`:''}</td>
+      <td class="n">${x.qc?tr(x.qc):(k==='shopee'&&!x.qcTheoQuan?'<span class="mute">chưa tách</span>':'—')}</td>
+      <td class="n"><b>${x.conLai===null?'<span class="mute">chưa có</span>':tr(x.conLai)}</b></td>
+      <td class="n ${x.tren100===null?'':(x.tren100>=T.tren100?'tx-ok':'tx-bad')}"><b>${x.tren100===null?'—':tr0(x.tren100)}</b></td></tr>`; };
+  const thieuMa=new Set(); Object.keys(KENH).forEach(k=>o[k].maThieu.forEach(m=>thieuMa.add(m)));
+  const pcThieu=T.ban?T.thieuVon/T.ban*100:0;
+
+  /* đánh giá */
+  const coDu=ks.filter(k=>o[k].tren100!==null).sort((a,b)=>o[b].tren100-o[a].tren100);
+  const nhat=coDu[0], bet=coDu[coDu.length-1];
+  const dg=[];
+  if(nhat&&bet&&nhat!==bet) dg.push({muc:'ok',
+    tx:`Bán 100.000đ qua <b>${KENH[nhat]}</b> thì còn lại <b>${tr0(o[nhat].tren100)}đ</b>; qua <b>${KENH[bet]}</b> chỉ còn <b>${tr0(o[bet].tren100)}đ</b>. Chênh ${tr0(o[nhat].tren100-o[bet].tren100)}đ trên mỗi 100.000đ bán ra.`});
+  coDu.forEach(k=>{ const x=o[k];
+    if(x.tren100!==null && x.tren100<0) dg.push({muc:'bad',
+      tx:`<b>${KENH[k]}</b> bán ${tr(x.ban)} tr nhưng sau nguyên liệu, hoa hồng sàn và quảng cáo thì âm ${tr(Math.abs(x.conLai))} tr. Tiền này quán tự bù.`}); });
+  const appK=ks.filter(k=>['grab','shopee','others'].includes(k));
+  if(appK.length){
+    const banApp=appK.reduce((s,k)=>s+o[k].ban,0), phiApp=appK.reduce((s,k)=>s+o[k].hh+o[k].qc,0);
+    if(banApp>0) dg.push({muc:'warn',
+      tx:`Ba sàn bán ${tr(banApp)} tr, trả cho sàn và quảng cáo <b>${tr(phiApp)} tr</b> = ${pc1(phiApp/banApp*100)} tiền bán. Phần này sàn giữ, quán không nhận.`});
+  }
+  if(pcThieu>0) dg.push({muc:'',
+    tx:`${thieuMa.size} mã hàng chưa có giá vốn, chiếm ${pc1(pcThieu)} tiền món — những mã này không tính vào cột còn lại.`});
+  dg.push({muc:'',tx:`Cột còn lại <b>chưa trừ</b>: lương, thuê mặt bằng, điện nước, bao bì mang về, VAT phải nộp. Giá vốn lấy kỳ T10/2026.`});
+
+  el.innerHTML=`
+  <div class="stats">
+    <div class="card stat hero"><div class="lb">Tiền từ món ${tenTh(th)}${cn?' · '+cn:''}</div>
+      <div class="v">${tr(T.ban)} <small>tr</small></div>
+      <div class="c">${tr0(T.tren100)}đ còn lại trên mỗi 100.000đ bán ra</div></div>
+    <div class="card stat"><div class="lb">Tiền nguyên liệu món</div>
+      <div class="v">${tr(T.von)} <small>tr</small></div>
+      <div class="c">${pc1(T.von/T.ban*100)} tiền món</div></div>
+    <div class="card stat"><div class="lb">Trả cho sàn</div>
+      <div class="v">${tr(T.hh)} <small>tr</small></div>
+      <div class="c">hoa hồng Grab, ShopeeFood, Xanh SM</div></div>
+    <div class="card stat"><div class="lb">Quảng cáo</div>
+      <div class="v">${tr(T.qc)} <small>tr</small></div>
+      <div class="c">${pc1(T.qc/T.ban*100)} tiền món${cn?' · chưa gồm quảng cáo Shopee':''}</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Từng kênh · ${tenTh(th)}${cn?' · '+cn:''}</h2>
+      <p>Đơn vị triệu đồng. Cột cuối là số đồng còn lại khi bán ra 100.000đ.</p></div></div>
+    <div class="tbl"><table><thead><tr><th>Kênh</th><th class="n">Tiền món</th><th class="n">Nguyên liệu</th>
+      <th class="n">Hoa hồng sàn</th><th class="n">Quảng cáo</th><th class="n">Còn lại</th><th class="n">Trên 100k</th></tr></thead>
+    <tbody>${ks.map(dong).join('')}
+      <tr style="font-weight:800"><td>Cộng</td><td class="n">${tr(T.ban)}</td><td class="n">${tr(T.von)}</td>
+      <td class="n">${tr(T.hh)}</td><td class="n">${tr(T.qc)}</td><td class="n">${tr(T.conLai)}</td>
+      <td class="n">${tr0(T.tren100)}</td></tr></tbody></table></div>
+    <div class="hbar" style="margin-top:14px">${ks.filter(k=>o[k].tren100!==null).map(k=>{
+      const mx=Math.max(...ks.map(j=>Math.abs(o[j].tren100||0)),1);
+      return `<div class="hb"><div class="l">${KENH[k]}</div>
+      <div class="b"><i style="width:${Math.abs(o[k].tren100)/mx*100}%;${o[k].tren100<0?'background:var(--bad)':''}"></i></div>
+      <div class="v"><b>${tr0(o[k].tren100)}</b>đ / 100k</div></div>`}).join('')}</div>
+  </div>
+
+  ${veDanhGia('Đánh giá kênh bán '+tenTh(th), 'Máy đọc bảng ngay trên và viết ra.', dg)}
+
+  <div class="foot">Tiền món lấy từ dòng món D5. Hoa hồng sàn tính theo tỷ lệ thật đọc từ mail sàn trong kỳ (hoa hồng chia cho tiền món sau khuyến mãi quán chịu), không phải mức hợp đồng. Sơ bộ, chưa đối soát kế toán.</div>`;
 }
 
 /* ============ FOOD APP ============ */
@@ -1008,7 +1413,7 @@ async function taiMonKy(th){
   if(S.monKy[th]) return;
   const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
   const sau=d.toISOString().slice(0,10);
-  S.monKy[th] = await layHet(o=>sb.from('mon_ngay').select('ngay,ma_hang,so_luong,kenh',o)
+  S.monKy[th] = await layHet(o=>sb.from('mon_ngay').select('ngay,ma_hang,so_luong,kenh,tien_thuc',o)
     .gte('ngay',th+'-01').lt('ngay',sau).order('id'), 1000, 10) || [];
 }
 
@@ -1068,6 +1473,162 @@ function dongSS(lb, a, b, kieu, tot, ghi){
   }
   return `<tr><td>${lb}${ghi?` <span class="mute" style="font-weight:400">${ghi}</span>`:''}</td>
     <td class="n">${fm(a)}</td><td class="n">${fm(b)}</td><td class="n">${lch}</td><td class="n">${pct}</td></tr>`;
+}
+
+/* ============ FOOD APP · QUẢNG CÁO THEO THÁNG ============ */
+/* Gom quảng cáo 1 tháng 1 sàn: Grab nằm ở app_ngay.qc_grab, Shopee ở app_qc.qc_da_tieu */
+function qcThang(){
+  const m={};
+  (S.app||[]).forEach(r=>{ const t=thCua(r.ngay), p=r.nen_tang;
+    const k=(m[t]=m[t]||{}); const x=(k[p]=k[p]||{mon:0,qc:0,thu:0,don:0,ngay:new Set()});
+    x.mon+=Number(r.tien_mon||0); x.thu+=Number(r.thuc_thu||0);
+    x.don+=Number(r.so_don||0); x.qc+=Number(r.qc_grab||0); x.ngay.add(r.ngay); });
+  (S.appQc||[]).forEach(r=>{ const t=thCua(r.ngay), p=r.nen_tang;
+    if(!m[t]||!m[t][p]) return; m[t][p].qc+=Number(r.qc_da_tieu||0); });
+  return m;
+}
+
+/* Ngày chi quảng cáo nhiều có bán được nhiều hơn không — so với ngày CÙNG THỨ trong tháng.
+   Chia ngày thành 3 nhóm theo mức chi. Đây là số ĐI CÙNG NHAU, không phải nhân quả. */
+function qcNhom(th, nen){
+  const ng={};
+  (S.app||[]).forEach(r=>{ if(thCua(r.ngay)!==th) return;
+    if(nen && r.nen_tang!==nen) return;
+    if(!nen && r.nen_tang==='xanhsm') return;           /* Xanh SM không chạy quảng cáo */
+    const d=(ng[r.ngay]=ng[r.ngay]||{mon:0,qc:0});
+    d.mon+=Number(r.tien_mon||0); d.qc+=Number(r.qc_grab||0); });
+  (S.appQc||[]).forEach(r=>{ if(thCua(r.ngay)!==th) return;
+    if(nen && r.nen_tang!==nen) return;
+    if(ng[r.ngay]) ng[r.ngay].qc+=Number(r.qc_da_tieu||0); });
+  const ds=Object.entries(ng).map(([d,v])=>({d, mon:v.mon, qc:v.qc, thu:new Date(d+'T00:00:00Z').getUTCDay()}));
+  if(ds.length<9) return null;
+  const tbThu={}; ds.forEach(x=>{ (tbThu[x.thu]=tbThu[x.thu]||[]).push(x.mon); });
+  Object.keys(tbThu).forEach(k=>{ const a=tbThu[k]; tbThu[k]=a.reduce((s,v)=>s+v,0)/a.length; });
+  ds.forEach(x=>{ x.chiSo = tbThu[x.thu]>0 ? x.mon/tbThu[x.thu] : null; });
+  const sx=[...ds].sort((a,b)=>a.qc-b.qc);
+  const n=Math.floor(sx.length/3);
+  const gom=a=>({so:a.length,
+    qc:a.reduce((s,x)=>s+x.qc,0)/a.length,
+    mon:a.reduce((s,x)=>s+x.mon,0)/a.length,
+    chiSo:a.filter(x=>x.chiSo!==null).reduce((s,x,_,r)=>s+x.chiSo/r.length,0)});
+  return {thap:gom(sx.slice(0,n)), vua:gom(sx.slice(n,sx.length-n)), cao:gom(sx.slice(sx.length-n)), soNgay:ds.length};
+}
+
+/* ============ FOOD APP · MÓN NÊN XEM LẠI (chỉ Grab + ShopeeFood) ============ */
+function monApp(th){
+  const ty={};   /* tỷ lệ hoa hồng thật từng sàn trong kỳ */
+  ['grab','shopee'].forEach(p=>{
+    const rs=(S.app||[]).filter(r=>thCua(r.ngay)===th && r.nen_tang===p);
+    const sauKm=rs.reduce((s,r)=>s+Number(r.tien_mon||0)-Number(r.km_quan||0),0);
+    const hh=rs.reduce((s,r)=>s+Number(r.hoa_hong||0),0);
+    ty[p]= sauKm>0 ? hh/sauKm : null; });
+  const g={};
+  ((S.monKy||{})[th]||[]).forEach(m=>{
+    if(m.kenh!=='grab' && m.kenh!=='shopee') return;
+    if(thCua(m.ngay)!==th) return;
+    const k=(g[m.ma_hang]=g[m.ma_hang]||{ma:m.ma_hang, sl:0, ban:0, von:0, hh:0, thieu:false});
+    const sl=Number(m.so_luong||0), t=Number(m.tien_thuc||0);
+    k.sl+=sl; k.ban+=t;
+    const gv=(S.von||{})[m.ma_hang];
+    if(gv===undefined||gv===null) k.thieu=true; else k.von+=sl*Number(gv);
+    if(ty[m.kenh]!==null) k.hh += t*ty[m.kenh];
+  });
+  const ra=Object.values(g).map(k=>{
+    k.ten=(S.tenMon||{})[k.ma]||k.ma;
+    k.conLai = k.thieu ? null : k.ban-k.von-k.hh;
+    k.pc = (k.conLai!==null && k.ban>0) ? k.conLai/k.ban*100 : null;
+    k.moiPhan = (k.conLai!==null && k.sl>0) ? k.conLai/k.sl : null;
+    return k; });
+  return {ds:ra.sort((a,b)=>(a.conLai===null?1:b.conLai===null?-1:a.conLai-b.conLai)), ty};
+}
+
+function veAppQC(){
+  const m=qcThang(), ths=Object.keys(m).sort();
+  if(!ths.length) return '';
+  const tr=v=>tr1(v/1e6);
+  const hang=(t)=>{ const g=m[t].grab||{mon:0,qc:0,thu:0}, s=m[t].shopee||{mon:0,qc:0,thu:0};
+    const mon=g.mon+s.mon, qc=g.qc+s.qc, thu=g.thu+s.thu;
+    return {t, mon, qc, thu, pc: mon? qc/mon*100 : null, g, s}; };
+  const hs=ths.map(hang);
+  const mx=Math.max(...hs.map(h=>h.pc||0),1);
+  const nh=S.thangApp||ths[ths.length-1];
+  const nk=qcNhom(nh,null);
+  const dg=[];
+  const cao=[...hs].filter(h=>h.pc!==null).sort((a,b)=>b.pc-a.pc)[0];
+  const thap=[...hs].filter(h=>h.pc!==null&&h.qc>0).sort((a,b)=>a.pc-b.pc)[0];
+  if(cao&&thap&&cao!==thap){
+    dg.push(cao.pc-thap.pc>=0.3
+      ? {muc:'', tx:`Tháng tốn quảng cáo nhiều nhất so với tiền bán được là <b>${tenTh(cao.t)}</b>: ${tr(cao.qc)} tr quảng cáo trên ${tr(cao.mon)} tr tiền món = ${pc1(cao.pc)}. Ít nhất là <b>${tenTh(thap.t)}</b> với ${pc1(thap.pc)} — chênh ${pc1(cao.pc-thap.pc).replace('%',' điểm')}.`}
+      : {muc:'', tx:`Mức chi quảng cáo so với tiền bán được gần như không đổi qua các tháng, quanh ${pc1(thap.pc)} tiền món.`});
+  }
+  /* tháng chi nhiều hơn mà tiền món ít hơn tháng liền trước */
+  for(let i=1;i<hs.length;i++){ const a=hs[i], b=hs[i-1];
+    if(a.qc>b.qc*1.1 && a.mon<b.mon*0.98) dg.push({muc:'bad',
+      tx:`<b>${tenTh(a.t)}</b> chi quảng cáo ${tr(a.qc)} tr, nhiều hơn ${tenTh(b.t)} ${tr(a.qc-b.qc)} tr, nhưng tiền món lại ít hơn ${tr(b.mon-a.mon)} tr.`});
+    if(a.qc<b.qc*0.9 && a.mon>b.mon*1.02) dg.push({muc:'ok',
+      tx:`<b>${tenTh(a.t)}</b> chi quảng cáo ít hơn ${tenTh(b.t)} ${tr(b.qc-a.qc)} tr mà tiền món vẫn nhiều hơn ${tr(a.mon-b.mon)} tr.`});
+  }
+  if(nk) dg.push({muc:'warn',
+    tx:`Trong ${tenTh(nh)}, chia ${nk.soNgay} ngày thành 3 nhóm theo mức chi quảng cáo rồi so với mức bán thường của <b>cùng thứ trong tuần</b>: nhóm chi nhiều (${tr(nk.cao.qc)} tr/ngày) bán được <b>${pc1(nk.cao.chiSo*100)}</b> mức thường, nhóm chi ít (${tr(nk.thap.qc)} tr/ngày) bán được <b>${pc1(nk.thap.chiSo*100)}</b>. Đây là số đi cùng nhau trong cùng một tháng, không chứng minh chi thêm quảng cáo thì bán được thêm.`});
+  dg.push({muc:'',tx:`Quảng cáo Grab đọc ở cột qc_grab của mail báo cáo ngày. Quảng cáo Shopee là phần <b>ví tiền mặt đã tiêu</b>, không gồm ví sàn tặng.`});
+
+  return `<div class="card">
+    <div class="card-h"><div><h2>Quảng cáo qua các tháng</h2>
+      <p>Grab và ShopeeFood cộng lại. Đơn vị triệu đồng. Xanh SM không chạy quảng cáo nên không có trong bảng này.</p></div></div>
+    <div class="tbl"><table><thead><tr><th>Tháng</th><th class="n">Tiền món</th><th class="n">Quảng cáo</th>
+      <th class="n">QC trên 100k bán</th><th class="n">Thực nhận</th><th class="n">1đ QC đi cùng</th></tr></thead>
+    <tbody>${hs.map(h=>`<tr${h.t===nh?' style="font-weight:800"':''}><td>${tenTh(h.t)}</td>
+      <td class="n">${tr(h.mon)}</td><td class="n">${tr(h.qc)}</td>
+      <td class="n ${h.pc===null?'':(h.pc>8?'tx-bad':h.pc<4?'tx-ok':'')}">${h.pc===null?'—':tr0(h.pc*1000)+'đ'}</td>
+      <td class="n">${tr(h.thu)}</td>
+      <td class="n">${h.qc?tr0(h.mon/h.qc)+'đ tiền món':'—'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="hbar" style="margin-top:14px">${hs.map(h=>`<div class="hb"><div class="l">${tenTh(h.t)}</div>
+      <div class="b"><i style="width:${(h.pc||0)/mx*100}%"></i></div>
+      <div class="v"><b>${h.pc===null?'—':pc1(h.pc)}</b> tiền món</div></div>`).join('')}</div>
+  </div>
+  ${veDanhGia('Đánh giá quảng cáo', 'Máy đọc bảng ngay trên và viết ra.', dg)}`;
+}
+
+function veAppMon(th){
+  const {ds, ty} = monApp(th);
+  if(!ds.length) return '';
+  const tr=v=>tr1(v/1e6);
+  const am=ds.filter(k=>k.conLai!==null && k.conLai<0);
+  const mong=ds.filter(k=>k.pc!==null && k.pc>=0 && k.pc<10);
+  const thieu=ds.filter(k=>k.conLai===null);
+  const tongAm=am.reduce((s,k)=>s+k.conLai,0);
+  const xem=ds.filter(k=>k.conLai!==null).slice(0,15);
+  const tot=ds.filter(k=>k.conLai!==null).slice(-5).reverse();
+  const nhan=k=> k.conLai<0 ? '<span class="pill bad">nên cắt</span>'
+    : k.pc<10 ? '<span class="pill warn">mỏng</span>' : '';
+  const dg=[];
+  if(am.length) dg.push({muc:'bad',
+    tx:`<b>${am.length} món</b> bán trên Grab và ShopeeFood xong còn lại dưới 0 sau nguyên liệu và hoa hồng sàn, cộng lại <b>âm ${tr(Math.abs(tongAm))} tr</b> trong ${tenTh(th)}. Cắt hết số này khỏi menu app thì giữ lại được chừng đó, trừ phần khách chuyển sang mua món khác.`});
+  else dg.push({muc:'ok', tx:`Không món nào trên app bị âm sau nguyên liệu và hoa hồng sàn trong ${tenTh(th)}.`});
+  if(mong.length) dg.push({muc:'warn',
+    tx:`<b>${mong.length} món</b> còn lại dưới 10% tiền bán. Bán 100.000đ chỉ giữ lại dưới 10.000đ, chưa trừ bao bì mang về (1.500–3.900đ mỗi món), lương và mặt bằng — nhiều món trong nhóm này nhiều khả năng cũng đang âm thật.`});
+  if(tot.length) dg.push({muc:'ok',
+    tx:`Giữ lại nhiều tiền nhất: ${tot.map(k=>`<b>${esc(k.ten)}</b> ${tr(k.conLai)} tr`).join(' · ')}.`});
+  if(thieu.length) dg.push({muc:'',
+    tx:`${thieu.length} mã chưa có giá vốn nên không xếp được — không đoán, không tính vào tổng trên.`});
+  dg.push({muc:'',
+    tx:`Hoa hồng phân bổ cho từng món theo tỷ lệ thật của sàn trong ${tenTh(th)}: Grab ${ty.grab?pc1(ty.grab*100):'chưa có'}, ShopeeFood ${ty.shopee?pc1(ty.shopee*100):'chưa có'}. Quảng cáo <b>không</b> chia về từng món vì sàn tính theo cửa hàng, không theo món.`});
+  dg.push({muc:'',
+    tx:`Giá vốn lấy kỳ <b>T10/2026</b>, đã gồm VAT đầu vào, là giá vốn mang về. Chưa trừ bao bì, lương, mặt bằng, điện nước, VAT phải nộp. Đây là bảng cho <b>menu app</b>, không phải đánh giá lại bộ sản phẩm tại chỗ.`});
+
+  return `<div class="card">
+    <div class="card-h"><div><h2>Món nên xem lại trên app · ${tenTh(th)}</h2>
+      <p>Chỉ Grab và ShopeeFood. Xếp từ món còn lại ít nhất. Đơn vị triệu đồng.</p></div></div>
+    <div class="tbl"><table><thead><tr><th>Món</th><th class="n">Phần</th><th class="n">Tiền bán</th>
+      <th class="n">Nguyên liệu</th><th class="n">Hoa hồng sàn</th><th class="n">Còn lại</th>
+      <th class="n">Mỗi phần</th><th></th></tr></thead>
+    <tbody>${xem.map(k=>`<tr><td>${esc(k.ten)}</td><td class="n">${tr0(k.sl)}</td>
+      <td class="n">${tr(k.ban)}</td><td class="n">${tr(k.von)}</td><td class="n">${tr(k.hh)}</td>
+      <td class="n ${k.conLai<0?'tx-bad':''}"><b>${tr(k.conLai)}</b></td>
+      <td class="n ${k.moiPhan<0?'tx-bad':''}">${k.moiPhan===null?'—':tr0(k.moiPhan)+'đ'}</td>
+      <td>${nhan(k)}</td></tr>`).join('')}</tbody></table></div>
+  </div>
+  ${veDanhGia('Đánh giá món trên app', 'Máy đọc bảng ngay trên và viết ra.', dg)}`;
 }
 
 function veApp(){
@@ -1353,7 +1914,16 @@ function veAppThan(){
         <td class="n">${tr0(v.don)}</td><td class="n">${tr1(v.g/1e6)}</td><td class="n">${tr1(v.s/1e6)}</td><td class="n">${tr1(v.x/1e6)}</td>
         <td class="n">${tr1(v.mon/1e6)}</td><td class="n">${tr1(v.ads/1e6)}</td><td class="n">${tr1(v.thu/1e6)}</td></tr>`).join('')}</tbody>
     </table></div>
-  </div>`;
+  </div>
+
+  <div id="appQC">${veAppQC()}</div>
+  <div id="appMonCut"><div class="card" style="margin-top:12px"><div class="empty">Đang lấy dòng món để tính lãi từng món…</div></div></div>`;
+
+  /* bảng món cần tiền thực thu từng món — chỉ lấy khi đã có */
+  taiMonKy(th).then(()=>{ const em=$('#appMonCut');
+    if(em && S.thangApp===th) em.innerHTML = veAppMon(th) || '<div class="card" style="margin-top:12px"><div class="empty">Chưa có dòng món cho tháng này.</div></div>';
+  }).catch(e=>{ console.error(e); const em=$('#appMonCut');
+    if(em) em.innerHTML='<div class="card" style="margin-top:12px"><div class="empty">Không lấy được dòng món.</div></div>'; });
 }
 /* ============ VIỆC ============ */
 function locViec(){
