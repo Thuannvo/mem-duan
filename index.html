@@ -2020,7 +2020,12 @@ function formViec(v){
       <label class="f">Phụ trách<input type="text" id="i-ng" value="${esc(v.nguoi_lam_ten)}" list="dsng">
         <datalist id="dsng">${[...new Set(S.viec.map(x=>x.nguoi_lam_ten).filter(Boolean))].map(n=>`<option>${esc(n)}</option>`).join('')}</datalist></label>
       <label class="f">Dự án<select id="i-da"><option value="">— không gắn —</option>
-        ${S.du_an.map(p=>`<option value="${esc(p.id)}"${v.du_an_id===p.id?' selected':''}>${esc(p.id)} · ${esc(p.ten)}</option>`).join('')}</select></label>
+        ${(()=>{ const DONG=['xong','da_dung'];
+          const op=p=>`<option value="${esc(p.id)}"${v.du_an_id===p.id?' selected':''}>${esc(p.id)} · ${esc(p.ten)}</option>`;
+          const mo=S.du_an.filter(p=>!DONG.includes(p.trang_thai));
+          const dg=S.du_an.filter(p=>DONG.includes(p.trang_thai));
+          return mo.map(op).join('') + (dg.length?`<optgroup label="Đã xong / đã dừng">${dg.map(op).join('')}</optgroup>`:'');
+        })()}</select></label>
       <label class="f">Bắt đầu<input type="date" id="i-bd" value="${v.ngay_bat_dau||''}"></label>
       <label class="f">Hạn xong<input type="date" id="i-hx" value="${v.han_xong||''}"></label>
     </div>
@@ -2059,6 +2064,136 @@ function formViec(v){
   setTimeout(()=>d.querySelector('#i-td').focus(),30);
 }
 
+/* ============ FORM DỰ ÁN ============ */
+function maDuAnMoi(){
+  let mx=0;
+  (S.du_an||[]).forEach(p=>{ const m=String(p.id||'').match(/^P(\d+)$/); if(m) mx=Math.max(mx,Number(m[1])); });
+  return 'P'+String(mx+1).padStart(2,'0');
+}
+function formDuAn(p){
+  const moi=!p;
+  p = p || {id:maDuAnMoi(), ten:'', nhom:'', trang_thai:'y_tuong', so_hien_tai:'', do_bang:'',
+            buoc_tiep:'', han_buoc:null, muc_giu_bo:'', uu_dai:'', chi_phi:'', ghi_chu:''};
+  const chu = S.me.vai==='chu';
+  const sv = moi?[]:(S.viec||[]).filter(v=>v.du_an_id===p.id);
+  const d=document.createElement('dialog');
+  d.innerHTML=`<form id="fp">
+    <div class="mh"><div><h3>${moi?'Thêm dự án':'Sửa dự án'}</h3>
+      <p class="note" style="margin:3px 0 0">${moi?'Mã tự gợi ý, sửa được.':'Mã '+esc(p.id)+' · '+sv.length+' việc đang gắn vào'}</p></div>
+      <button class="btn sm" type="button" id="dong">Đóng</button></div>
+    <div class="mb">
+      ${moi?`<label class="f">Mã dự án<input type="text" id="i-id" required value="${esc(p.id)}" pattern="[A-Za-z0-9_\\-]{1,20}"></label>`:''}
+      <label class="f${moi?'':' full'}">Tên dự án<input type="text" id="i-ten" required value="${esc(p.ten)}"></label>
+      <label class="f">Trạng thái<select id="i-tt">
+        ${Object.entries(TT_DU_AN).map(([k,t])=>`<option value="${k}"${p.trang_thai===k?' selected':''}>${t}</option>`).join('')}</select></label>
+      <label class="f">Nhóm<input type="text" id="i-nh" value="${esc(p.nhom)}" list="dsnhomp">
+        <datalist id="dsnhomp">${[...new Set((S.du_an||[]).map(x=>x.nhom).filter(Boolean))].map(n=>`<option>${esc(n)}</option>`).join('')}</datalist></label>
+      <label class="f">Số hiện tại<input type="text" id="i-sh" value="${esc(p.so_hien_tai)}" placeholder="vd. 12 đơn/ngày"></label>
+      <label class="f">Đo bằng<input type="text" id="i-db" value="${esc(p.do_bang)}" placeholder="đo bằng gì, lấy ở đâu"></label>
+      <label class="f full">Bước tiếp<input type="text" id="i-bt" value="${esc(p.buoc_tiep)}"></label>
+      <label class="f">Hạn bước tiếp<input type="date" id="i-hb" value="${p.han_buoc||''}"></label>
+      <label class="f">Mức giữ / bỏ<input type="text" id="i-mg" value="${esc(p.muc_giu_bo)}" placeholder="dưới mức nào thì dừng"></label>
+      ${chu?`<label class="f">Ưu đãi<input type="text" id="i-ud" value="${esc(p.uu_dai)}"></label>
+      <label class="f">Chi phí<input type="text" id="i-cp" value="${esc(p.chi_phi)}"></label>`:''}
+      <label class="f full">Ghi chú<textarea id="i-gc">${esc(p.ghi_chu)}</textarea></label>
+    </div>
+    <div class="mf">
+      <div class="row"><button type="submit" class="btn pri">Lưu</button>
+        <button type="button" class="btn" id="huy">Huỷ</button></div>
+      ${(!moi && chu)?'<button type="button" class="btn danger" id="xoa">Xoá dự án</button>':''}
+    </div></form>`;
+  document.body.appendChild(d); d.showModal();
+  const dong=()=>{d.close();d.remove()};
+  d.querySelector('#huy').onclick=dong; d.querySelector('#dong').onclick=dong;
+  d.addEventListener('cancel',e=>{e.preventDefault();dong()});
+  const xoa=d.querySelector('#xoa');
+  if(xoa) xoa.addEventListener('click',async()=>{
+    const hoi = sv.length
+      ? `Xoá dự án ${p.id}? ${sv.length} việc đang gắn vào sẽ được gỡ ra (việc vẫn còn, chỉ không còn gắn dự án).`
+      : `Xoá hẳn dự án ${p.id}?`;
+    if(!confirm(hoi)) return;
+    if(sv.length){
+      const {error:e1}=await sb.from('viec').update({du_an_id:null}).eq('du_an_id',p.id);
+      if(e1) return loi(e1);
+    }
+    const {error}=await sb.from('du_an').delete().eq('id',p.id);
+    if(error) return loi(error);
+    dong(); toast(sv.length?`Đã xoá dự án và gỡ ${sv.length} việc.`:'Đã xoá dự án.'); await lamMoi();
+  });
+  d.querySelector('#fp').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const g=id=>{const el=d.querySelector(id); return el?el.value:''};
+    const rec={ten:g('#i-ten').trim(), nhom:g('#i-nh').trim()||null, trang_thai:g('#i-tt'),
+      so_hien_tai:g('#i-sh').trim()||null, do_bang:g('#i-db').trim()||null,
+      buoc_tiep:g('#i-bt').trim()||null, han_buoc:g('#i-hb')||null,
+      muc_giu_bo:g('#i-mg').trim()||null, ghi_chu:g('#i-gc').trim()||null};
+    if(chu){ rec.uu_dai=g('#i-ud').trim()||null; rec.chi_phi=g('#i-cp').trim()||null; }
+    let error;
+    if(moi){
+      rec.id=g('#i-id').trim();
+      if(!rec.id) return toast('Chưa có mã dự án.');
+      if((S.du_an||[]).some(x=>x.id===rec.id)) return toast('Mã '+rec.id+' đã có rồi, đặt mã khác.');
+      ({error} = await sb.from('du_an').insert(rec));
+    } else ({error} = await sb.from('du_an').update(rec).eq('id',p.id));
+    if(error) return loi(error);
+    dong(); toast(moi?'Đã thêm dự án.':'Đã lưu.'); await lamMoi();
+  });
+  setTimeout(()=>{const el=d.querySelector('#i-ten'); if(el) el.focus()},30);
+}
+
+/* ============ FORM MẢNG ============ */
+function formMang(m){
+  const moi=!m;
+  m = m || {id:null, tieu_de:'', den:'', dong_tom_tat:'', moc_so:null, can_quyet:0, url:'', thu_tu:(S.mang||[]).length+1};
+  const d=document.createElement('dialog');
+  d.innerHTML=`<form id="fm">
+    <div class="mh"><div><h3>${moi?'Thêm mảng':'Sửa mảng'}</h3>
+      <p class="note" style="margin:3px 0 0">Đèn và dòng tóm tắt là thứ hiện ở Tổng quan.</p></div>
+      <button class="btn sm" type="button" id="dong">Đóng</button></div>
+    <div class="mb">
+      <label class="f full">Tên mảng<input type="text" id="i-td" required value="${esc(m.tieu_de)}"></label>
+      <label class="f">Đèn<select id="i-den">
+        <option value=""${!m.den?' selected':''}>Chưa có số</option>
+        <option value="ok"${m.den==='ok'?' selected':''}>Xanh</option>
+        <option value="warn"${m.den==='warn'?' selected':''}>Vàng</option>
+        <option value="bad"${m.den==='bad'?' selected':''}>Đỏ</option></select></label>
+      <label class="f">Số tới ngày<input type="date" id="i-moc" value="${m.moc_so||''}"></label>
+      <label class="f full">Dòng tóm tắt<textarea id="i-tt">${esc(m.dong_tom_tat)}</textarea></label>
+      <label class="f">Câu chờ quyết<input type="number" id="i-cq" min="0" step="1" value="${Number(m.can_quyet)||0}"></label>
+      <label class="f">Thứ tự hiện<input type="number" id="i-th" min="1" step="1" value="${Number(m.thu_tu)||1}"></label>
+      <label class="f full">Link trang mảng<input type="url" id="i-url" value="${esc(m.url)}" placeholder="https://…"></label>
+    </div>
+    <div class="mf">
+      <div class="row"><button type="submit" class="btn pri">Lưu</button>
+        <button type="button" class="btn" id="huy">Huỷ</button></div>
+      ${!moi?'<button type="button" class="btn danger" id="xoa">Xoá mảng</button>':''}
+    </div></form>`;
+  document.body.appendChild(d); d.showModal();
+  const dong=()=>{d.close();d.remove()};
+  d.querySelector('#huy').onclick=dong; d.querySelector('#dong').onclick=dong;
+  d.addEventListener('cancel',e=>{e.preventDefault();dong()});
+  const xoa=d.querySelector('#xoa');
+  if(xoa) xoa.addEventListener('click',async()=>{
+    if(!confirm('Xoá hẳn mảng "'+m.tieu_de+'"?')) return;
+    const {error}=await sb.from('mang').delete().eq('id',m.id);
+    if(error) return loi(error);
+    dong(); toast('Đã xoá mảng.'); await lamMoi();
+  });
+  d.querySelector('#fm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const g=id=>d.querySelector(id).value;
+    const rec={tieu_de:g('#i-td').trim(), den:g('#i-den')||null, moc_so:g('#i-moc')||null,
+      dong_tom_tat:g('#i-tt').trim()||null, can_quyet:Number(g('#i-cq'))||0,
+      thu_tu:Number(g('#i-th'))||1, url:g('#i-url').trim()||null};
+    let error;
+    if(moi) ({error} = await sb.from('mang').insert(rec));
+    else ({error} = await sb.from('mang').update(rec).eq('id',m.id));
+    if(error) return loi(error);
+    dong(); toast(moi?'Đã thêm mảng.':'Đã lưu.'); await lamMoi();
+  });
+  setTimeout(()=>d.querySelector('#i-td').focus(),30);
+}
+
 /* ============ DỰ ÁN ============ */
 function veDuAn(){
   const chu = S.me.vai==='chu';
@@ -2067,13 +2202,16 @@ function veDuAn(){
   const dong=(lb,gt)=>gt?`<dt>${lb}</dt><dd>${esc(gt)}</dd>`:'';
   $('#main').innerHTML=`
   <div class="view">
-  ${head('Dự án', num(d.length)+' dự án', 'Ô tiền (ưu đãi, chi phí) chỉ hiện với vai Chủ. Số trong ô là số tại lần chấm gần nhất.')}
+  ${head('Dự án', num(d.length)+' dự án', 'Ô tiền (ưu đãi, chi phí) chỉ hiện với vai Chủ. Số trong ô là số tại lần chấm gần nhất.',
+    chu?'<button class="btn pri" id="themDA">+ Thêm dự án</button>':'')}
   ${d.length? `<div class="grid2">${d.map(p=>{
     const sv=S.viec.filter(v=>v.du_an_id===p.id), mo=sv.filter(v=>MO.includes(v.trang_thai)).length;
     return `<div class="card">
       <div class="card-h"><div><div class="kicker">${esc(p.id)}${p.nhom?' · '+esc(p.nhom):''}</div>
         <h2 style="margin-top:6px">${esc(p.ten)}</h2></div>
-        <span class="pill ${denDA(p.trang_thai)}">${TT_DU_AN[p.trang_thai]||p.trang_thai}</span></div>
+        <div class="row" style="flex-wrap:nowrap">
+          <span class="pill ${denDA(p.trang_thai)}">${TT_DU_AN[p.trang_thai]||p.trang_thai}</span>
+          ${chu?`<button class="btn sm" type="button" data-sua="${esc(p.id)}">Sửa</button>`:''}</div></div>
       <dl class="dl">
         ${dong('Số hiện tại', p.so_hien_tai)}${dong('Đo bằng', p.do_bang)}
         ${dong('Bước tiếp', p.buoc_tiep)}${dong('Mức giữ / bỏ', p.muc_giu_bo)}
@@ -2085,20 +2223,27 @@ function veDuAn(){
     </div>`}).join('')}</div>`
   : `<div class="card"><div class="empty"><b>Chưa có dự án nào bạn được xem</b>Vai Nhân viên không mở mục này.</div></div>`}
   </div>`;
+  const th=$('#themDA'); if(th) th.addEventListener('click',()=>formDuAn(null));
+  $$('#main [data-sua]').forEach(el=>el.addEventListener('click',e=>{
+    e.stopPropagation(); formDuAn(S.du_an.find(x=>x.id===el.dataset.sua)); }));
 }
 
 /* ============ MẢNG ============ */
 function veMang(){
   const ds = S.mang || [];
+  const chu = S.me.vai==='chu';
   const ten = {ok:'Xanh',warn:'Vàng',bad:'Đỏ'};
   $('#main').innerHTML = `
   <div class="view">
-  ${head('Các mảng', num(ds.length)+' mảng', 'Mỗi mảng một dòng tóm tắt và một đèn. Số trong dòng là số tại ngày chấm, không phải số hôm nay.')}
+  ${head('Các mảng', num(ds.length)+' mảng', 'Mỗi mảng một dòng tóm tắt và một đèn. Số trong dòng là số tại ngày chấm, không phải số hôm nay.',
+    chu?'<button class="btn pri" id="themMang">+ Thêm mảng</button>':'')}
   ${ds.length ? `<div class="grid2">${ds.map(m=>`
     <div class="card">
       <div class="card-h"><div><div class="kicker">${m.moc_so?('Số tới '+dmy(m.moc_so)):'Chưa chấm'}</div>
         <h2 style="margin-top:6px">${esc(m.tieu_de)}</h2></div>
-        <span class="pill ${m.den||'mute'}">${ten[m.den]||'Chưa có số'}</span></div>
+        <div class="row" style="flex-wrap:nowrap">
+          <span class="pill ${m.den||'mute'}">${ten[m.den]||'Chưa có số'}</span>
+          ${chu?`<button class="btn sm" type="button" data-suam="${esc(m.id)}">Sửa</button>`:''}</div></div>
       <p style="margin:0;font-size:12.5px;white-space:pre-wrap">${esc(m.dong_tom_tat||'Chưa có dòng tóm tắt.')}</p>
       <div class="foot" style="margin-top:12px">
         ${m.can_quyet?('<b>'+m.can_quyet+'</b> câu chờ quyết · '):''}
@@ -2106,6 +2251,9 @@ function veMang(){
     </div>`).join('')}</div>`
    : `<div class="card"><div class="empty"><b>Chưa có mảng nào</b>Mục này chỉ mở cho vai Chủ và Quản lý.</div></div>`}
   </div>`;
+  const th=$('#themMang'); if(th) th.addEventListener('click',()=>formMang(null));
+  $$('#main [data-suam]').forEach(el=>el.addEventListener('click',e=>{
+    e.stopPropagation(); formMang((S.mang||[]).find(x=>String(x.id)===el.dataset.suam)); }));
 }
 
 /* ============ LỊCH ============ */
