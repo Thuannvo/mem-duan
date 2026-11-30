@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mềm quản lý dự án</title>
+<link rel="preconnect" href="https://aqqhmcitjflhsczhmfpu.supabase.co" crossorigin>
+<link rel="modulepreload" href="supabase.min.js">
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -374,7 +377,12 @@ tr[data-id]:hover td{background:var(--soft)}
 <body>
 <div id="root"><div class="login"><span class="spin"></span></div></div>
 <script type="module">
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+/* supabase-js lay ngay trong repo (supabase.min.js, cung ten mien github.io) nen khong phai
+   mo them ket noi toi cdn.jsdelivr.net. Hong thi tu lui ve CDN de trang khong chet. */
+let createClient;
+try { ({ createClient } = await import('./supabase.min.js')); }
+catch(e){ console.warn('Khong doc duoc supabase.min.js, lui ve CDN:', e);
+  ({ createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm')); }
 
 const SUPABASE_URL = 'https://aqqhmcitjflhsczhmfpu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_mnj1_gTP5uisohd4H2mYGw_Wr9hoYH7';
@@ -441,18 +449,49 @@ function veDangNhap(thongBao){
 
 /* ============ TẢI DỮ LIỆU ============ */
 // Supabase tra toi da 1000 dong moi lan -> phai lay tung trang
-async function layHet(tao, buoc=1000){
-  let tu=0, ra=[];
+/* Supabase tra toi da 1.000 dong moi lan. Truoc day lay tung trang noi duoi nhau:
+   9.040 dong = 10 luot cho noi tiep. Nay:
+   - ban truoc <doan> trang cung luc (doan dat theo co bang),
+   - trang dau xin luon tong so dong -> biet ngay con thieu bao nhieu, lay het mot luot.
+   Bang mon mot thang: 10 luot cho -> 1 luot. */
+async function layHet(tao, buoc=1000, doan=1){
+  const xinTrang = async (q) => {
+    const r = await q;
+    if(r.error){
+      // xin qua cuoi bang: coi nhu trang rong, dung bao loi
+      const c = r.error.code||'', m = r.error.message||'';
+      if(c==='PGRST103' || /range not satisf/i.test(m)) return {data:[], count:r.count, error:null};
+      throw r.error;
+    }
+    return r;
+  };
+  let ra=[], tu=0, tong=null;
   for(;;){
-    const r = await tao().range(tu, tu+buoc-1);
-    if(r.error) throw r.error;
-    const d = r.data||[]; ra = ra.concat(d);
-    if(d.length < buoc) return ra;
-    tu += buoc;
+    const lo=[]; const k=Math.max(1, doan|0);
+    for(let i=0;i<k;i++){
+      const q = (tu===0 && i===0) ? tao({count:'exact'}) : tao();
+      lo.push(xinTrang(q.range(tu+i*buoc, tu+(i+1)*buoc-1)));
+    }
+    const kq = await Promise.all(lo);
+    if(tu===0) tong = kq[0].count;
+    for(const r of kq){
+      const d=r.data||[]; ra=ra.concat(d);
+      if(d.length<buoc) return ra;          // het so
+    }
+    tu += k*buoc;
+    if(tong!=null){                          // da biet tong -> lay het phan con lai mot luot
+      const lo2=[];
+      for(let t=tu;t<tong;t+=buoc) lo2.push(xinTrang(tao().range(t,t+buoc-1)));
+      if(!lo2.length) return ra;
+      for(const r of await Promise.all(lo2)) ra=ra.concat(r.data||[]);
+      return ra;
+    }
   }
 }
 async function taiDuLieu(){
-  const {data:{user}} = await sb.auth.getUser();
+  // getSession doc tu may, khong goi mang. getUser cu ton them 1 luot di ve.
+  const {data:{session}} = await sb.auth.getSession();
+  const user = session && session.user;
   if(!user) return false;
   const [me, viec, du_an, nguoi, mang, dt, ngayB, chiso, ghichu, mt] = await Promise.all([
     sb.from('nguoi_dung').select('*').eq('id',user.id).maybeSingle(),
@@ -460,9 +499,9 @@ async function taiDuLieu(){
     sb.from('du_an').select('*').order('id'),
     sb.from('nguoi_dung').select('id,ho_ten,email,vai,bo_phan,chi_nhanh,dang_lam').order('ho_ten'),
     sb.from('mang').select('*').order('thu_tu'),
-    layHet(()=>sb.from('doanh_thu').select('ngay,kenh,tien_tr').order('ngay')),
-    layHet(()=>sb.from('ngay').select('*').order('ngay')),
-    layHet(()=>sb.from('chi_so').select('*').order('ngay')),
+    layHet(o=>sb.from('doanh_thu').select('ngay,kenh,tien_tr',o).order('ngay').order('id')),
+    layHet(o=>sb.from('ngay').select('ngay,trang_thai,bill,chi_nhanh_vnd,chi_nhanh_le_vnd',o).order('ngay')),
+    layHet(o=>sb.from('chi_so').select('ngay,khoa,gia_tri',o).order('ngay').order('id')),
     sb.from('ghi_chu_ngay').select('*').order('ngay'),
     sb.from('muc_tieu').select('*')
   ]);
@@ -470,27 +509,27 @@ async function taiDuLieu(){
   S.me = me.data || {id:user.id, ho_ten:user.email, email:user.email, vai:'nhan_vien'};
   S.viec = viec.data || []; S.du_an = du_an.data || []; S.nguoi = nguoi.data || []; S.mang = mang.data || [];
   S.dt = dt || []; S.ngay = ngayB || []; S.chiso = chiso || []; S.ghichu = ghichu.data || []; S.mt = mt.data || [];
-  if(S.me.vai==='chu'){
-    const nk = await sb.from('nhat_ky_sua').select('*').order('luc',{ascending:false}).limit(120);
-    S.nhat_ky = nk.data || [];
-  }
+  S.nhat_ky = null; // chi lay khi mo man Nhat ky
   S.luc = new Date();
   return true;
 }
 
 /* ============ REALTIME ============ */
-let kenh=null;
+let kenh=null, henMoi=null;
+/* Apps Script ghi mot luc hang tram dong -> hang tram su kien.
+   Gop lai: cho im 1,2 giay roi tai MOT lan, thay vi tai lai moi lan co su kien. */
+function gopLamMoi(){ clearTimeout(henMoi); henMoi=setTimeout(()=>lamMoi(true), 1200); }
 function batRealtime(){
   if(kenh) return;
   kenh = sb.channel('mem-duan')
-    .on('postgres_changes',{event:'*',schema:'public',table:'viec'},()=>lamMoi(true))
-    .on('postgres_changes',{event:'*',schema:'public',table:'du_an'},()=>lamMoi(true))
-    .on('postgres_changes',{event:'*',schema:'public',table:'mang'},()=>lamMoi(true))
-    .on('postgres_changes',{event:'*',schema:'public',table:'doanh_thu'},()=>lamMoi(true))
-    .on('postgres_changes',{event:'*',schema:'public',table:'ngay'},()=>lamMoi(true))
-    .on('postgres_changes',{event:'*',schema:'public',table:'chi_so'},()=>lamMoi(true))
-    .on('postgres_changes',{event:'*',schema:'public',table:'ghi_chu_ngay'},()=>lamMoi(true))
-    .on('postgres_changes',{event:'*',schema:'public',table:'muc_tieu'},()=>lamMoi(true))
+    .on('postgres_changes',{event:'*',schema:'public',table:'viec'},gopLamMoi)
+    .on('postgres_changes',{event:'*',schema:'public',table:'du_an'},gopLamMoi)
+    .on('postgres_changes',{event:'*',schema:'public',table:'mang'},gopLamMoi)
+    .on('postgres_changes',{event:'*',schema:'public',table:'doanh_thu'},gopLamMoi)
+    .on('postgres_changes',{event:'*',schema:'public',table:'ngay'},gopLamMoi)
+    .on('postgres_changes',{event:'*',schema:'public',table:'chi_so'},gopLamMoi)
+    .on('postgres_changes',{event:'*',schema:'public',table:'ghi_chu_ngay'},gopLamMoi)
+    .on('postgres_changes',{event:'*',schema:'public',table:'muc_tieu'},gopLamMoi)
     .subscribe();
 }
 
@@ -514,6 +553,19 @@ function demNhom(k){
   if(k==='mang') return (S.mang||[]).reduce((s,m)=>s+(Number(m.can_quyet)||0),0);
   return 0;
 }
+function navTrong(){
+  return mucChoVai().map(([lb,ms])=>{
+    const d=ms.reduce((s,[k])=>s+demNhom(k),0), mo=S.mo[lb];
+    return `<button class="snavg${d?' has':''}" type="button" data-g="${esc(lb)}" aria-expanded="${mo}">
+      <span class="car">▸</span><span class="gt">${lb}</span>${d?`<span class="n">${d}</span>`:''}</button>
+    ${mo?`<div class="snavlist">${ms.map(([k,t])=>{const n=demNhom(k);
+      return `<a href="#${k}" data-v="${k}" class="${S.view===k?'on':''}">${t}${n?`<span class="n">${n}</span>`:''}</a>`}).join('')}</div>`:''}`;
+  }).join('');
+}
+function veNoiDung(){
+  (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,mon:veMon,app:veApp,viec:veViec,
+     du_an:veDuAn, mang:veMang, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
+}
 function veKhung(){
   const nhom=mucChoVai();
   nhom.forEach(([lb,ms])=>{ if(S.mo[lb]===undefined) S.mo[lb]=ms.some(([k])=>k===S.view) || lb==='Số' || lb==='Công việc'; });
@@ -528,15 +580,7 @@ function veKhung(){
     <main id="main"></main>
     <aside class="side" id="side" aria-label="Các mục">
       <div class="side-h"><b>Các mục</b><button class="btn sm" id="sideClose" type="button">Đóng</button></div>
-      <nav class="snav" id="nav">
-        ${nhom.map(([lb,ms])=>{
-          const d=ms.reduce((s,[k])=>s+demNhom(k),0), mo=S.mo[lb];
-          return `<button class="snavg${d?' has':''}" type="button" data-g="${esc(lb)}" aria-expanded="${mo}">
-            <span class="car">▸</span><span class="gt">${lb}</span>${d?`<span class="n">${d}</span>`:''}</button>
-          ${mo?`<div class="snavlist">${ms.map(([k,t])=>{const n=demNhom(k);
-            return `<a href="#${k}" data-v="${k}" class="${S.view===k?'on':''}">${t}${n?`<span class="n">${n}</span>`:''}</a>`}).join('')}</div>`:''}`;
-        }).join('')}
-      </nav>
+      <nav class="snav" id="nav">${navTrong()}</nav>
       <div class="side-foot">
         <div style="font-weight:800;color:var(--ink);font-size:12px">${esc(S.me.ho_ten||'')}</div>
         <div>${esc(VAI[S.me.vai]||S.me.vai)}${S.me.bo_phan?' · '+esc(S.me.bo_phan):''}</div>
@@ -546,16 +590,24 @@ function veKhung(){
   </div>
   <div class="scrim" id="scrim" hidden></div>`;
   $('#nav').addEventListener('click', e=>{
+    // Doi muc hay mo/dong nhom thi chi ve lai dung phan can doi,
+    // khong dung lai ca trang nhu truoc.
     const g=e.target.closest('button[data-g]');
-    if(g){ S.mo[g.dataset.g]=!S.mo[g.dataset.g]; veKhung(); return; }
+    if(g){ S.mo[g.dataset.g]=!S.mo[g.dataset.g]; $('#nav').innerHTML=navTrong(); return; }
     const a=e.target.closest('a[data-v]'); if(!a) return;
-    e.preventDefault(); S.view=a.dataset.v; veKhung(); window.scrollTo(0,0);
+    e.preventDefault();
+    if(S.view!==a.dataset.v){
+      S.view=a.dataset.v;
+      $$('#nav a[data-v]').forEach(x=>x.classList.toggle('on', x.dataset.v===S.view));
+      veNoiDung();
+    }
+    window.scrollTo(0,0);
     $('#side').classList.remove('open'); $('#scrim').hidden=true;
   });
   $('#menuBtn').onclick=()=>{$('#side').classList.add('open');$('#scrim').hidden=false;$('#menuBtn').setAttribute('aria-expanded','true')};
   $('#sideClose').onclick=$('#scrim').onclick=()=>{$('#side').classList.remove('open');$('#scrim').hidden=true;$('#menuBtn').setAttribute('aria-expanded','false')};
   $('#thoat').addEventListener('click', async ()=>{ await sb.auth.signOut(); veDangNhap(); });
-  (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,mon:veMon,app:veApp,viec:veViec, du_an:veDuAn, mang:veMang, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
+  veNoiDung();
 }
 
 /* ============ SỐ: CÔNG CỤ CHUNG ============ */
@@ -727,7 +779,7 @@ async function taiGio(th){
   if(S.gioTh===th) return;
   const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
   const sau=d.toISOString().slice(0,10);
-  S.gio = await layHet(()=>sb.from('gio').select('*').gte('ngay',th+'-01').lt('ngay',sau).order('ngay'));
+  S.gio = await layHet(o=>sb.from('gio').select('ngay,h',o).gte('ngay',th+'-01').lt('ngay',sau).order('ngay'));
   S.gioTh = th;
 }
 
@@ -838,7 +890,7 @@ async function taiMon(th){
   if(S.monTh===th) return;
   const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
   const sau=d.toISOString().slice(0,10);
-  S.mon = await layHet(()=>sb.from('mon_ngay').select('*').gte('ngay',th+'-01').lt('ngay',sau).order('id'));
+  S.mon = await layHet(o=>sb.from('mon_ngay').select('ngay,ma_hang,ten_mon,nhom_mon,kenh,so_luong,tien_thuc,so_bill',o).gte('ngay',th+'-01').lt('ngay',sau).order('id'), 1000, 10);
   S.monTh = th;
 }
 
@@ -942,9 +994,9 @@ const APP_TIN = '2026-06'; /* truoc T6/2026 Grab thieu nhieu ngay -> so cung ki 
 async function taiApp(){
   if(S.app) return;
   const [a,q,g] = await Promise.all([
-    layHet(()=>sb.from('app_ngay').select('*').order('ngay')),
-    layHet(()=>sb.from('app_qc').select('*').order('ngay')),
-    layHet(()=>sb.from('gia_von_mon').select('ma_hang,gia_von_mv'))
+    layHet(o=>sb.from('app_ngay').select('ngay,nen_tang,chi_nhanh,so_don,tien_mon,km_quan,hoa_hong,thuc_thu,qc_grab',o).order('ngay').order('id'), 1000, 2),
+    layHet(o=>sb.from('app_qc').select('ngay,nen_tang,qc_da_tieu',o).order('ngay').order('id')),
+    layHet(o=>sb.from('gia_von_mon').select('ma_hang,gia_von_mv',o).order('ma_hang'))
   ]);
   S.app=a||[]; S.appQc=q||[]; S.von={};
   (g||[]).forEach(r=>{ S.von[r.ma_hang]=Number(r.gia_von_mv||0); });
@@ -956,8 +1008,8 @@ async function taiMonKy(th){
   if(S.monKy[th]) return;
   const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
   const sau=d.toISOString().slice(0,10);
-  S.monKy[th] = await layHet(()=>sb.from('mon_ngay').select('ngay,ma_hang,so_luong,kenh')
-    .gte('ngay',th+'-01').lt('ngay',sau).order('id')) || [];
+  S.monKy[th] = await layHet(o=>sb.from('mon_ngay').select('ngay,ma_hang,so_luong,kenh',o)
+    .gte('ngay',th+'-01').lt('ngay',sau).order('id'), 1000, 10) || [];
 }
 
 function appSo1(rows, adsRows){
@@ -1026,6 +1078,11 @@ function veApp(){
   }
   $('#main').innerHTML=`<div class="view" id="appView">${head('Số','Food App','')}
     <div class="card"><div class="empty">Đang lấy số Food App…</div></div></div>`;
+  /* Truoc day: cho xong app_ngay -> moi biet thang nao -> moi di lay dong mon.
+     Hai chang noi duoi nhau. Nay doan truoc thang se xem (thang moi nhat va thang
+     lien truoc, lay tu bang `ngay` da co san) roi lay dong mon CUNG LUC voi app_ngay. */
+  const thDoan = cacThang().slice(-2);
+  thDoan.forEach(t=>{ taiMonKy(t).catch(()=>{}); });
   taiApp().then(()=>{
     const ths=[...new Set((S.app||[]).map(r=>thCua(r.ngay)))].sort();
     if(!ths.length){ $('#appView').innerHTML=`${head('Số','Food App','')}<div class="card"><div class="empty"><b>Chưa có số Food App</b></div></div>`; return; }
@@ -1540,6 +1597,12 @@ function veNguoi(){
 
 /* ============ NHẬT KÝ ============ */
 function veNhatKy(){
+  if(S.nhat_ky===null){
+    $('#main').innerHTML=`<div class="view">${head('Kiểm soát','Nhật ký sửa','')}<div class="card"><div class="empty">Đang lấy nhật ký…</div></div></div>`;
+    sb.from('nhat_ky_sua').select('*').order('luc',{ascending:false}).limit(120)
+      .then(r=>{ S.nhat_ky = r.data || []; if(S.view==='nhat_ky') veNhatKy(); });
+    return;
+  }
   const ten=id=>{const n=S.nguoi.find(x=>x.id===id);return n?n.ho_ten:(id?'(đã xoá)':'Nạp từ hệ thống')};
   const gi=r=>{
     if(!r.truoc) return 'Thêm mới';
@@ -1580,7 +1643,10 @@ async function khoiDong(){
   }
 }
 window.matchMedia('(max-width:720px)').addEventListener('change',()=>{ if(S.me && S.view==='viec') veViec(); });
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S.me) lamMoi(); });
+document.addEventListener('visibilitychange',()=>{
+  // Truoc day cu bam sang tab khac roi quay lai la tai lai het. Nay chi tai khi so da cu.
+  if(!document.hidden && S.me && Date.now()-(S.luc?S.luc.getTime():0) > 60000) lamMoi();
+});
 sb.auth.onAuthStateChange((ev)=>{ if(ev==='SIGNED_OUT') veDangNhap(); });
 khoiDong();
 </script>
