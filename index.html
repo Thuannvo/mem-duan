@@ -410,6 +410,16 @@ tr[data-id]:hover td{background:var(--soft)}
   padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.1);color:var(--on-pine)}
 .fmoc select option{color:var(--ink);background:#fff}
 .ctb.nh{fill:#9ec4ad}
+.ctn{fill:#c9d6cd}
+.lnk{font:inherit;font-size:10.5px;padding:1px 6px;margin-right:4px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.lnk:hover{border-color:var(--pine);color:var(--pine)}
+.ctt{font-size:10px;fill:var(--muted);text-anchor:middle;font-variant-numeric:tabular-nums}
+.ctleg i.s3{background:#4d9d75}.ctleg i.s4{background:#c9d6cd}
+.fday{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px}
+.fday input[type=date]{font:inherit;font-size:12px;padding:5px 8px;border-radius:7px;
+  border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.1);color:var(--on-pine)}
+.fday .btn{padding:5px 9px;font-size:11px}
 .bk2{display:grid;gap:16px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
 @media(max-width:860px){.bk2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){
@@ -462,7 +472,7 @@ const tre = v => MO.includes(v.trang_thai) && v.han_xong && v.han_xong < hnay();
 let S = {me:null, viec:[], du_an:[], nguoi:[], mang:[], view:'tong-quan', loc:{tt:'mo',nhom:'',nguoi:'',q:''}, thang:new Date(), nhat_ky:[], luc:null, mo:{},
   dt:[], ngay:[], chiso:[], ghichu:[], mt:[], gio:[], gioTh:null, thangSo:null, mon:[], monTh:null, monKenh:null, app:null, appQc:null, von:null, thangApp:null, monKy:{}, appSo:undefined, appCungKi:true,
   cn:null, vonTc:null, tenMon:null,
-  cns:[], thBd:null, thNen:null, mocSo:'tuanTruoc'};
+  cns:[], thBd:null, thNen:null, mocSo:'tuanTruoc', ngayXem:null, gioKy:{}};
 
 function toast(msg){
   const el=document.createElement('div'); el.className='toast'; el.textContent=msg;
@@ -1022,7 +1032,8 @@ function veTongQuan(){
     s   = soThang(th);
     ngayT=(S.ngay||[]).filter(n=>thCua(n.ngay)===th&&n.trang_thai==='ok').sort((a,b)=>a.ngay<b.ngay?-1:1);
     if(ngayT.length){
-      nn = nenNgay(ngayT[ngayT.length-1].ngay, cns);
+      if(!S.ngayXem || !ngayT.some(x=>x.ngay===S.ngayXem)) S.ngayXem = ngayT[ngayT.length-1].ngay;
+      nn = nenNgay(S.ngayXem, cns);
       ss = soCungThu(ngayT, cns, S.thNen);
     }
     if(!S.mocSo) S.mocSo='tuanTruoc';
@@ -1055,10 +1066,16 @@ function veTongQuan(){
 
   ${coTien && nn ? `<div class="stats">
     <div class="card stat hero">
-      <div class="lb">Ngày gần nhất · ${nn.thu} ${dmy(nn.ngay)}</div>
+      <div class="lb">${nn.ngay===ngayT[ngayT.length-1].ngay?'Ngày gần nhất':'Ngày đang xem'} · ${nn.thu} ${dmy(nn.ngay)}</div>
       <div class="v">${tr1(nn.nay)} <small>tr</small></div>
       <div class="c">${tr0(nn.billNay)} bill${nn.billNay?` · ${tr0(nn.nay*1e6/nn.billNay)}đ mỗi bill`:''}</div>
       <div class="ssbox">${mocHienTai?chip(nn.nay, mocHienTai.v, mocHienTai.nhan):'<span class="ss mute">chưa có nền để so</span>'}</div>
+      <div class="fday">
+        <input type="date" id="dNgay" value="${nn.ngay}" min="${ngayT[0].ngay}" max="${ngayT[ngayT.length-1].ngay}">
+        <button class="btn sm" type="button" id="dLui">◀ ngày bán trước</button>
+        <button class="btn sm" type="button" id="dToi">ngày bán sau ▶</button>
+        ${nn.ngay!==ngayT[ngayT.length-1].ngay?'<button class="btn sm" type="button" id="dNay">về ngày gần nhất</button>':''}
+      </div>
       <label class="fmoc">So với
         <select id="selMoc">
           <optgroup label="Mốc tự tính">
@@ -1111,6 +1128,8 @@ function veTongQuan(){
           <td class="n ${d===null?'':(d>=0?'tx-ok':'tx-bad')}"><b>${d===null?'—':dauPC(d/100)}</b></td></tr>`}).join('')}</tbody></table></div>
   </div>`:''}
 
+  ${coTien && ngayT.length ? veAppTongQuan(th, S.thNen, cns, ngayT) : ''}
+
   ${coTien ? veDanhGia('Đánh giá '+tenTh(th)+' · '+cns.length+' quán',
       'Nền là CÙNG THỨ trong tuần, CÙNG SỐ NGÀY, CÙNG TẬP QUÁN — không so với cả tháng.',
       tqDanhGia(th, cns, nn, ss, s)) : ''}
@@ -1151,14 +1170,103 @@ function veTongQuan(){
   const a=$('#segThBd'); if(a) a.addEventListener('click',e=>{const b=e.target.closest('button[data-t]'); if(!b) return; S.thBd=b.dataset.t; S.thNen=null; veTongQuan();});
   const b2=$('#segThNen'); if(b2) b2.addEventListener('click',e=>{const b=e.target.closest('button[data-n]'); if(!b) return; S.thNen=b.dataset.n; veTongQuan();});
   const c2=$('#selMoc'); if(c2) c2.addEventListener('change',e=>{ S.mocSo=e.target.value; veTongQuan(); });
+  const dn=$('#dNgay'); if(dn) dn.addEventListener('change',e=>{
+    const d=e.target.value, co=ngayT.find(x=>x.ngay===d);
+    if(!co){ toast('Ngày '+dmy(d)+' không có số bán.'); return; }
+    S.ngayXem=d; veTongQuan(); });
+  const nhay=b=>{ const i=ngayT.findIndex(x=>x.ngay===S.ngayXem); const j=i+b;
+    if(j<0||j>=ngayT.length) return; S.ngayXem=ngayT[j].ngay; veTongQuan(); };
+  const dl=$('#dLui'); if(dl) dl.addEventListener('click',()=>nhay(-1));
+  const dt=$('#dToi'); if(dt) dt.addEventListener('click',()=>nhay(1));
+  const dh=$('#dNay'); if(dh) dh.addEventListener('click',()=>{ S.ngayXem=ngayT[ngayT.length-1].ngay; veTongQuan(); });
   noiThanhQuan('segQuan', veTongQuan);
 }
+/* giờ theo tháng, giữ đệm cho từng tháng để so được hai kỳ */
 async function taiGio(th){
-  if(S.gioTh===th) return;
+  S.gioKy = S.gioKy || {};
+  if(S.gioKy[th]) { S.gio=S.gioKy[th]; S.gioTh=th; return; }
   const d=new Date(th+'-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth()+1);
   const sau=d.toISOString().slice(0,10);
-  S.gio = await layHet(o=>sb.from('gio').select('ngay,h',o).gte('ngay',th+'-01').lt('ngay',sau).order('ngay'));
-  S.gioTh = th;
+  S.gioKy[th] = await layHet(o=>sb.from('gio').select('ngay,h',o).gte('ngay',th+'-01').lt('ngay',sau).order('ngay'));
+  S.gio=S.gioKy[th]; S.gioTh=th;
+}
+
+/* Gom khung giờ của một tháng cho một tập quán.
+   `chiThu` = chỉ lấy những thứ trong tuần này (để so cùng thứ). */
+function gomGio(th, cns, chiThu){
+  const ds=((S.gioKy||{})[th]||[]);
+  const gom={}, ngay=new Set();
+  ds.forEach(d=>{
+    if(chiThu && !chiThu.has(thuCua(d.ngay))) return;
+    const h=d.h||{}; let co=false;
+    Object.keys(h).forEach(c=>{ if(cns.length && !cns.includes(c)) return;
+      co=true;
+      Object.keys(h[c]||{}).forEach(k=>{ const v=h[c][k]||[0,0], g=Number(k);
+        if(!gom[g]) gom[g]=[0,0];
+        gom[g][0]+=Number(v[0]||0); gom[g][1]+=Number(v[1]||0); }); });
+    if(co) ngay.add(d.ngay);
+  });
+  return {gom, soNgay:ngay.size};
+}
+
+/* ============ KHUNG GIỜ — cột dọc, số nằm trên cột, có nền tháng trước ============ */
+function veGio(cns){
+  const el=$('#khungGio'); if(!el) return;
+  const th=S.thangSo, thN=S.thNen;
+  cns = (cns&&cns.length) ? cns : quanXem(th);
+  const ngayT=(S.ngay||[]).filter(n=>thCua(n.ngay)===th&&n.trang_thai==='ok');
+  const thuCo=new Set(ngayT.map(n=>thuCua(n.ngay)));
+  const A=gomGio(th,cns,null), B=gomGio(thN,cns,thuCo);
+  const gs=Object.keys(A.gom).map(Number).sort((a,b)=>a-b);
+  if(!gs.length){ el.innerHTML='<div class="empty"><b>Chưa có số giờ</b>Quán đang chọn chưa có dòng nào trong bảng giờ.</div>'; return; }
+  /* quy về TIỀN MỖI NGÀY để hai tháng khác số ngày vẫn so được */
+  const nay=g=>A.soNgay?A.gom[g][0]/A.soNgay/1e6:0;
+  const nen=g=>(B.soNgay&&B.gom[g])?B.gom[g][0]/B.soNgay/1e6:null;
+  const billNay=g=>A.soNgay?A.gom[g][1]/A.soNgay:0;
+  const max=Math.max(...gs.map(g=>Math.max(nay(g), nen(g)||0)),0.1);
+  const W=Math.max(820, gs.length*62), H=250, B2=26, T=30;
+  const rong=W/gs.length, w=Math.min(26, rong*0.42);
+  const tongNay=gs.reduce((s,g)=>s+nay(g),0), tongNen=gs.reduce((s,g)=>s+(nen(g)||0),0);
+  const dinh=[...gs].sort((a,b)=>nay(b)-nay(a)).slice(0,3);
+
+  const dg=[];
+  if(tongNen){
+    const d=(tongNay/tongNen-1)*100;
+    dg.push({muc:d>=0?'ok':'bad',
+      tx:`Mỗi ngày bán <b>${tr1(tongNay)} tr</b> trong ${tenTh(th)}, so với <b>${tr1(tongNen)} tr</b> của cùng các thứ ở ${tenTh(thN)} — ${dauPC(d/100)}.`});
+    const lech=gs.map(g=>({g, a:nay(g), b:nen(g)})).filter(x=>x.b).map(x=>({...x, d:x.a-x.b})).sort((a,b)=>a.d-b.d);
+    if(lech.length){
+      const x=lech[0], y=lech[lech.length-1];
+      if(x.d<0) dg.push({muc:'bad', tx:`Khung mất nhiều tiền nhất là <b>${String(x.g).padStart(2,'0')}:00</b>: ${tr1(x.a)} tr mỗi ngày so với ${tr1(x.b)} tr ở ${tenTh(thN)}, hụt <b>${tr1(Math.abs(x.d))} tr mỗi ngày</b>.`});
+      if(y.d>0) dg.push({muc:'ok', tx:`Khung khoẻ lên nhiều nhất là <b>${String(y.g).padStart(2,'0')}:00</b>: thêm ${tr1(y.d)} tr mỗi ngày.`});
+    }
+  }
+  const sang=gs.filter(g=>g>=8&&g<13).reduce((s,g)=>s+nay(g),0);
+  const chieu=gs.filter(g=>g>=13&&g<17).reduce((s,g)=>s+nay(g),0);
+  const toi=gs.filter(g=>g>=17).reduce((s,g)=>s+nay(g),0);
+  if(tongNay) dg.push({muc:'',
+    tx:`Chia ngày ra: <b>8–13h</b> ${pc1(sang/tongNay*100)} · <b>13–17h</b> ${pc1(chieu/tongNay*100)} · <b>sau 17h</b> ${pc1(toi/tongNay*100)} tiền bán.`});
+  const gcG=(S.ghichu||[]).filter(g=>thCua(g.ngay)===th && (!cns.length||cns.includes(g.chi_nhanh)) && g.loai!=='closed');
+  if(gcG.length) dg.push({muc:'warn',
+    tx:`${gcG.length} ngày có ghi chú ảnh hưởng giờ bán: ${gcG.map(g=>`${dmy(g.ngay).slice(0,5)} ${esc(g.chi_nhanh||'')} — ${esc(g.ghi_chu||TEN_LOAI[g.loai]||g.loai)}`).join(' · ')}. Khung giờ của những ngày đó kéo mức trung bình xuống.`});
+  dg.push({muc:'', tx:`Cột là <b>tiền mỗi ngày</b> chứ không phải tiền cả tháng, nên ${tenTh(th)} ${A.soNgay} ngày và ${tenTh(thN)} ${B.soNgay} ngày vẫn so thẳng được. Nền chỉ lấy đúng các thứ đã có trong ${tenTh(th)}.`});
+
+  el.innerHTML=`
+  <div class="ctwrap"><svg class="ct" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px" role="img">
+    ${gs.map((g,i)=>{
+      const a=nay(g), b=nen(g);
+      const ha=Math.max(1, a/max*(H-B2-T)), x=i*rong+(rong-w)/2;
+      const hb=b!==null?Math.max(1, b/max*(H-B2-T)):null;
+      return `${hb!==null?`<rect x="${(x-w*0.52).toFixed(1)}" y="${(H-B2-hb).toFixed(1)}" width="${(w*0.5).toFixed(1)}" height="${hb.toFixed(1)}" rx="2" class="ctn"><title>${tenTh(thN)} ${String(g).padStart(2,'0')}:00 — ${tr1(b)} tr mỗi ngày</title></rect>`:''}
+        <rect x="${x.toFixed(1)}" y="${(H-B2-ha).toFixed(1)}" width="${w.toFixed(1)}" height="${ha.toFixed(1)}" rx="2" class="ctb${dinh.includes(g)?'':' nh'}"><title>${tenTh(th)} ${String(g).padStart(2,'0')}:00 — ${tr1(a)} tr mỗi ngày · ${tr0(billNay(g))} bill</title></rect>
+        <text x="${(x+w/2).toFixed(1)}" y="${(H-B2-ha-6).toFixed(1)}" class="ctt">${tr1(a)}</text>`;
+    }).join('')}
+  </svg>
+  <div class="ctx">${gs.map(g=>`<span style="width:${(100/gs.length).toFixed(3)}%">${String(g).padStart(2,'0')}h</span>`).join('')}</div></div>
+  <div class="ctleg"><span><i class="s1"></i> 3 khung nhiều tiền nhất</span><span><i class="s3"></i> ${tenTh(th)}</span>
+    <span><i class="s4"></i> nền ${tenTh(thN)}, cùng các thứ</span>
+    <span>Số trên cột là <b>triệu đồng mỗi ngày</b>${tongNen?` · cả ngày ${tr1(tongNay)} tr so ${tr1(tongNen)} tr`:''}</span></div>
+  ${veDanhGia('Đánh giá khung giờ '+tenTh(th), 'Quy về tiền mỗi ngày nên hai tháng khác số ngày vẫn so được.', dg)}`;
 }
 
 /* ============ BÁN KÈM — gọn, số bên trái, nhận định bên phải ============ */
@@ -1205,41 +1313,173 @@ function veBanKem(th, thNen){
   </div>`;
 }
 
-/* ============ KHUNG GIỜ — cột dọc, giờ nằm dưới ============ */
-function veGio(chiNhanh){
-  const el=$('#khungGio'); if(!el) return;
-  const ds=(S.gio||[]);
-  if(!ds.length){ el.innerHTML='<div class="empty"><b>Chưa có số giờ cho tháng này</b></div>'; return; }
-  const cns = (chiNhanh && chiNhanh.length) ? chiNhanh : quanXem(S.thangSo);
-  const gom={};
-  ds.forEach(d=>{ const h=d.h||{};
-    Object.keys(h).forEach(c=>{ if(cns.length && !cns.includes(c)) return;
-      Object.keys(h[c]||{}).forEach(k=>{ const v=h[c][k]||[0,0]; const g=Number(k);
-        if(!gom[g]) gom[g]=[0,0];
-        gom[g][0]+=Number(v[0]||0); gom[g][1]+=Number(v[1]||0); }); }); });
-  const gs=Object.keys(gom).map(Number).sort((a,b)=>a-b);
-  if(!gs.length){ el.innerHTML='<div class="empty">Quán đang chọn chưa có số giờ.</div>'; return; }
-  const tongN=ds.length, tong=gs.reduce((s,g)=>s+gom[g][0],0);
-  const max=Math.max(...gs.map(g=>gom[g][0]));
-  const W=Math.max(360, gs.length*46), H=210, B=30;
-  const w=Math.min(28, W/gs.length*0.62), rong=W/gs.length;
-  const dinh=[...gs].sort((a,b)=>gom[b][0]-gom[a][0]).slice(0,3);
-  el.innerHTML=`
-  <div class="ctwrap"><svg class="ct" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px" role="img">
-    ${gs.map((g,i)=>{ const h=Math.max(1, gom[g][0]/max*(H-B-8)), x=i*rong+(rong-w)/2;
-      return `<rect x="${x.toFixed(1)}" y="${(H-B-h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="3"
-        class="ctb${dinh.includes(g)?'':' nh'}"><title>${String(g).padStart(2,'0')}:00 — ${tr1(gom[g][0]/1e6)} tr · ${tr0(gom[g][1])} bill</title></rect>`}).join('')}
-  </svg>
-  <div class="ctx">${gs.map(g=>`<span style="width:${(100/gs.length).toFixed(3)}%">${String(g).padStart(2,'0')}h</span>`).join('')}</div></div>
-  <div class="ctleg"><span><i class="s1"></i> 3 khung giờ nhiều tiền nhất</span>
-    <span>Cộng ${tongN} ngày có số giờ · tổng ${tr1(tong/1e6)} tr</span></div>
-  <div class="tbl" style="margin-top:12px"><table><thead><tr><th>Khung giờ</th><th class="n">Tiền (tr)</th>
-    <th class="n">% tiền</th><th class="n">Bill</th><th class="n">Tr mỗi ngày</th><th class="n">Đ mỗi bill</th></tr></thead>
-    <tbody>${[...gs].sort((a,b)=>gom[b][0]-gom[a][0]).map(g=>{const [t,bi]=gom[g];
-      return `<tr><td><b>${String(g).padStart(2,'0')}:00</b></td><td class="n">${tr1(t/1e6)}</td>
-        <td class="n">${pc1(t/tong*100)}</td><td class="n">${tr0(bi)}</td>
-        <td class="n">${tr1(t/1e6/tongN)}</td><td class="n">${bi?tr0(t/bi):'—'}</td></tr>`}).join('')}</tbody></table></div>`;
+const TEN_LOAI = {closed:'nghỉ bán', half:'bán nửa buổi', cup_dien:'cúp điện', sua_chua:'sửa chữa', le:'lễ'};
+
+/* ===== FOOD APP gom theo kỳ, lọc được quán và lọc được thứ ===== */
+function appGom(th, cns, locThu){
+  const o={don:0, mon:0, thu:0, km:0, hh:0, qc:0, ngay:new Set(), theoNen:{}};
+  (S.app||[]).forEach(r=>{
+    if(thCua(r.ngay)!==th) return;
+    if(locThu && !locThu.has(thuCua(r.ngay))) return;
+    if(cns.length && !cns.includes(r.chi_nhanh)) return;
+    o.ngay.add(r.ngay);
+    const p=(o.theoNen[r.nen_tang]=o.theoNen[r.nen_tang]||{don:0,mon:0,thu:0,qc:0});
+    const don=Number(r.so_don||0), mon=Number(r.tien_mon||0), thu=Number(r.thuc_thu||0), qc=Number(r.qc_grab||0);
+    o.don+=don; o.mon+=mon; o.thu+=thu; o.qc+=qc;
+    o.km+=Number(r.km_quan||0); o.hh+=Number(r.hoa_hong||0);
+    p.don+=don; p.mon+=mon; p.thu+=thu; p.qc+=qc;
+  });
+  (S.appQc||[]).forEach(r=>{
+    if(thCua(r.ngay)!==th) return;
+    if(locThu && !locThu.has(thuCua(r.ngay))) return;
+    if(cns.length && cns.length!==quanBan(th).length) return;   /* quảng cáo Shopee không có chi nhánh */
+    const q=Number(r.qc_da_tieu||0); o.qc+=q;
+    if(o.theoNen[r.nen_tang]) o.theoNen[r.nen_tang].qc+=q;
+  });
+  o.soNgay=o.ngay.size;
+  o.moiNgay = o.soNgay ? {don:o.don/o.soNgay, mon:o.mon/o.soNgay, thu:o.thu/o.soNgay, qc:o.qc/o.soNgay} : null;
+  return o;
 }
+
+function veAppTongQuan(th, thN, cns, ngayT){
+  const thuCo=new Set(ngayT.map(n=>thuCua(n.ngay)));
+  const A=appGom(th,cns,null), B=appGom(thN,cns,thuCo);
+  const cuoiApp=(S.app||[]).reduce((m,r)=>r.ngay>m?r.ngay:m,'');
+  if(!A.soNgay){
+    return `<div class="card">
+      <div class="card-h"><div><h2>Food App · ${tenTh(th)}</h2><p>Grab, ShopeeFood, Xanh SM theo ngày.</p></div></div>
+      <div class="empty"><b>Chưa có số sàn cho ${tenTh(th)}</b>
+        Bảng <code>app_ngay</code> mới có tới <b>${cuoiApp?dmy(cuoiApp):'—'}</b>. Grab và ShopeeFood chưa nối tự động vào Supabase, vẫn phải đổ tay.</div></div>`;
+  }
+  const mn=A.moiNgay, nn=B.moiNgay;
+  const ss=(a,b)=> (b? chip(a,b,'mỗi ngày '+tenTh(thN)) : '<span class="ss mute">chưa có nền</span>');
+  const dg=[];
+  if(nn){
+    dg.push({muc: mn.don>=nn.don?'ok':'bad',
+      tx:`Mỗi ngày <b>${tr0(mn.don)} đơn</b> qua app, so với <b>${tr0(nn.don)} đơn</b> của cùng các thứ ở ${tenTh(thN)} — ${dauPC(mn.don/nn.don-1)}.`});
+    dg.push({muc: mn.mon>=nn.mon?'ok':'bad',
+      tx:`Tiền món mỗi ngày <b>${tr1(mn.mon/1e6)} tr</b> so <b>${tr1(nn.mon/1e6)} tr</b> (${dauPC(mn.mon/nn.mon-1)}). Thực nhận về tay <b>${tr1(mn.thu/1e6)} tr</b> so ${tr1(nn.thu/1e6)} tr.`});
+    const dDon=mn.don/nn.don-1, dMon=mn.mon/nn.mon-1;
+    if(nn.don&&nn.mon) dg.push({muc:'',
+      tx: Math.abs(dDon)>Math.abs(dMon)
+        ? `Lệch chủ yếu do <b>số đơn</b> (${dauPC(dDon)}), không phải do giá trị mỗi đơn (${dauPC((mn.mon/mn.don)/(nn.mon/nn.don)-1)}) — là chuyện mất khách hay thêm khách.`
+        : `Lệch chủ yếu do <b>giá trị mỗi đơn</b> (${dauPC((mn.mon/mn.don)/(nn.mon/nn.don)-1)}), số đơn gần như không đổi (${dauPC(dDon)}).`});
+    if(nn.qc) dg.push({muc: mn.qc<=nn.qc?'ok':'warn',
+      tx:`Quảng cáo mỗi ngày <b>${tr1(mn.qc/1e6)} tr</b> so ${tr1(nn.qc/1e6)} tr (${dauPC(mn.qc/nn.qc-1)}), bằng ${pc1(mn.qc/mn.mon*100)} tiền món (${tenTh(thN)}: ${pc1(nn.qc/nn.mon*100)}).`});
+  }
+  const sanNay=Object.keys(A.theoNen), TEN_SAN={grab:'Grab', shopee:'ShopeeFood', xanhsm:'Xanh SM'};
+  if(sanNay.length>1){
+    const r=sanNay.map(p=>{const a=A.theoNen[p], b=(B.theoNen||{})[p];
+      const am=A.soNgay?a.mon/A.soNgay:0, bm=(b&&B.soNgay)?b.mon/B.soNgay:null;
+      return {p, am, bm, d:bm?(am/bm-1)*100:null};}).filter(x=>x.d!==null).sort((a,b)=>a.d-b.d);
+    if(r.length) dg.push({muc: r[0].d>=0?'ok':'warn',
+      tx:`Theo sàn, tiền món mỗi ngày: ${r.map(x=>`<b>${TEN_SAN[x.p]||x.p}</b> ${tr1(x.am/1e6)} tr (${dauPC(x.d/100)})`).join(' · ')}.`});
+  }
+  if(cns.length && cns.length!==quanBan(th).length)
+    dg.push({muc:'', tx:`Đang lọc ${cns.length} quán nên <b>quảng cáo ShopeeFood không cộng vào</b> — bảng <code>app_qc</code> không có cột chi nhánh.`});
+  dg.push({muc:'', tx:`Số sàn đọc từ mail báo cáo ngày của Grab, ShopeeFood, Xanh SM. Mới có tới <b>${dmy(cuoiApp)}</b>.`});
+
+  return `<div class="card">
+    <div class="card-h"><div><h2>Food App · ${tenTh(th)}</h2>
+      <p>Quy về <b>mỗi ngày</b> để so với cùng các thứ ở ${tenTh(thN)}. ${A.soNgay} ngày có số.</p></div></div>
+    <div class="stats">
+      <div class="card stat"><div class="lb">Đơn mỗi ngày</div><div class="v">${tr0(mn.don)}</div>
+        <div class="ssbox">${ss(mn.don, nn&&nn.don)}</div></div>
+      <div class="card stat"><div class="lb">Tiền món mỗi ngày</div><div class="v">${tr1(mn.mon/1e6)} <small>tr</small></div>
+        <div class="ssbox">${ss(mn.mon/1e6, nn&&nn.mon/1e6)}</div></div>
+      <div class="card stat"><div class="lb">Thực nhận mỗi ngày</div><div class="v">${tr1(mn.thu/1e6)} <small>tr</small></div>
+        <div class="ssbox">${ss(mn.thu/1e6, nn&&nn.thu/1e6)}</div></div>
+      <div class="card stat"><div class="lb">Tiền mỗi đơn</div><div class="v">${mn.don?tr0(mn.mon/mn.don):'—'} <small>đ</small></div>
+        <div class="ssbox">${(nn&&nn.don)?ss(mn.mon/mn.don, nn.mon/nn.don):''}</div></div>
+    </div>
+    <div class="dgl" style="margin-top:14px">${dg.map(x=>`<div class="dgrow ${x.muc}"><span class="dgd"></span><div>${x.tx}</div></div>`).join('')}</div>
+    <p class="note" style="margin:12px 0 0">Xem đủ bảng so sánh, quảng cáo từng tháng và món nên cắt ở mục <b>Food App</b>.</p>
+  </div>`;
+}
+
+/* ===== Tiền theo kênh LẤY TỪ DÒNG MÓN — tách được theo quán ===== */
+function kenhTuMon(th, cns){
+  const o={}; Object.keys(KENH).forEach(k=>o[k]=0);
+  ((S.monKy||{})[th]||[]).forEach(m=>{
+    if(thCua(m.ngay)!==th) return;
+    if(cns.length && !cns.includes(m.chi_nhanh)) return;
+    if(o[m.kenh]===undefined) o[m.kenh]=0;
+    o[m.kenh]+=Number(m.tien_thuc||0)/1e6;
+  });
+  return o;
+}
+function kenhMonCungThu(th, thNen, cns, dsNgay){
+  const dem={}; dsNgay.forEach(n=>{const t=thuCua(n.ngay); dem[t]=(dem[t]||0)+1;});
+  const g={};
+  ((S.monKy||{})[thNen]||[]).forEach(m=>{
+    if(thCua(m.ngay)!==thNen) return;
+    if(cns.length && !cns.includes(m.chi_nhanh)) return;
+    const t=thuCua(m.ngay); if(!dem[t]) return;
+    ((g[m.kenh]=g[m.kenh]||{})[t]=g[m.kenh][t]||{}) ;
+    g[m.kenh][t][m.ngay]=(g[m.kenh][t][m.ngay]||0)+Number(m.tien_thuc||0)/1e6;
+  });
+  const nen={};
+  Object.keys(KENH).forEach(k=>{
+    const x=g[k]; if(!x){ nen[k]=null; return; }
+    let s=0, du=true;
+    Object.keys(dem).forEach(t=>{
+      const ng=x[t]; if(!ng){ du=false; return; }
+      const vals=Object.values(ng);
+      s += vals.reduce((p,v)=>p+v,0)/vals.length*dem[t];
+    });
+    nen[k]= du? s : null;
+  });
+  return nen;
+}
+/* ============ GHI CHÚ NGÀY (nghỉ bán, cúp điện, sửa chữa…) ============ */
+function formGhiChu(g){
+  const moi=!g;
+  g = g || {id:null, ngay:hnay(), chi_nhanh:'', loai:'cup_dien', ghi_chu:'', nguon:'', nguoi_ghi:(S.me&&S.me.ho_ten)||''};
+  const d=document.createElement('dialog');
+  d.innerHTML=`<form id="fg">
+    <div class="mh"><div><h3>${moi?'Thêm ghi chú ngày':'Sửa ghi chú'}</h3>
+      <p class="note" style="margin:3px 0 0">Ghi lại chuyện làm ngày đó bán không bình thường. Trang sẽ nhắc khi đọc khung giờ và khi so sánh.</p></div>
+      <button class="btn sm" type="button" id="dong">Đóng</button></div>
+    <div class="mb">
+      <label class="f">Ngày<input type="date" id="i-ngay" required value="${g.ngay||''}"></label>
+      <label class="f">Quán<select id="i-cn">
+        <option value=""${g.chi_nhanh?'':' selected'}>Cả công ty</option>
+        ${CN.map(c=>`<option value="${esc(c)}"${g.chi_nhanh===c?' selected':''}>${c}</option>`).join('')}</select></label>
+      <label class="f">Chuyện gì<select id="i-loai">
+        ${Object.entries(TEN_LOAI).map(([k,t])=>`<option value="${k}"${g.loai===k?' selected':''}>${t}</option>`).join('')}</select></label>
+      <label class="f">Người ghi<input type="text" id="i-ng" value="${esc(g.nguoi_ghi)}"></label>
+      <label class="f full">Ghi rõ<textarea id="i-gc" placeholder="vd. Cúp điện 12:00–14:00, khung đó không bán được">${esc(g.ghi_chu)}</textarea></label>
+    </div>
+    <div class="mf">
+      <div class="row"><button type="submit" class="btn pri">Lưu</button>
+        <button type="button" class="btn" id="huy">Huỷ</button></div>
+      ${!moi?'<button type="button" class="btn danger" id="xoa">Xoá ghi chú</button>':''}
+    </div></form>`;
+  document.body.appendChild(d); d.showModal();
+  const dong=()=>{d.close();d.remove()};
+  d.querySelector('#huy').onclick=dong; d.querySelector('#dong').onclick=dong;
+  d.addEventListener('cancel',e=>{e.preventDefault();dong()});
+  const xoa=d.querySelector('#xoa');
+  if(xoa) xoa.addEventListener('click',async()=>{
+    if(!confirm('Xoá ghi chú ngày '+dmy(g.ngay)+'?')) return;
+    const {error}=await sb.from('ghi_chu_ngay').delete().eq('id',g.id);
+    if(error) return loi(error);
+    dong(); toast('Đã xoá ghi chú.'); await lamMoi();
+  });
+  d.querySelector('#fg').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const v=id=>d.querySelector(id).value;
+    const rec={ngay:v('#i-ngay'), chi_nhanh:v('#i-cn')||null, loai:v('#i-loai'),
+      ghi_chu:v('#i-gc').trim()||null, nguoi_ghi:v('#i-ng').trim()||null, nguon:'trang web'};
+    let error;
+    if(moi) ({error} = await sb.from('ghi_chu_ngay').insert(rec));
+    else ({error} = await sb.from('ghi_chu_ngay').update(rec).eq('id',g.id));
+    if(error) return loi(error);
+    dong(); toast(moi?'Đã thêm ghi chú.':'Đã lưu.'); await lamMoi();
+  });
+  setTimeout(()=>d.querySelector('#i-gc').focus(),30);
+}
+
 /* Tiền theo kênh của một kỳ, lấy đúng các thứ đã có ở kỳ đang xem */
 function kenhCungThu(th, thNen, dsNgay){
   const dem={}; dsNgay.forEach(n=>{const t=thuCua(n.ngay); dem[t]=(dem[t]||0)+1;});
@@ -1338,10 +1578,12 @@ function veDoanhThu(){
   const cns=quanXem(th), s=soThang(th);
   const ngayT=(S.ngay||[]).filter(n=>thCua(n.ngay)===th&&n.trang_thai==='ok').sort((a,b)=>a.ngay<b.ngay?-1:1);
   const ss=ngayT.length?soCungThu(ngayT,cns,S.thNen):null;
-  const kq=ngayT.length?kenhCungThu(th,S.thNen,ngayT):null;
+  const kq=ngayT.length?{nay:kenhTuMon(th,cns), nen:kenhMonCungThu(th,S.thNen,cns,ngayT)}:null;
+  const monXong=!!((S.monKy||{})[th] && (S.monKy||{})[S.thNen]);
   const tqd=ngayT.length?tachQuanDong(th,S.thNen,ngayT):null;
-  const ghiChu={};
-  (S.ghichu||[]).forEach(g=>{ (ghiChu[g.ngay]=ghiChu[g.ngay]||[]).push((g.chi_nhanh?g.chi_nhanh+': ':'')+(g.loai==='closed'?'nghỉ bán':g.loai==='half'?'bán nửa buổi':g.loai)+(g.ghi_chu?' — '+g.ghi_chu:'')); });
+  const ghiChu={}, ghiChuId={};
+  (S.ghichu||[]).forEach(g=>{ (ghiChuId[g.ngay]=ghiChuId[g.ngay]||[]).push(g); });
+  (S.ghichu||[]).forEach(g=>{ (ghiChu[g.ngay]=ghiChu[g.ngay]||[]).push((g.chi_nhanh?g.chi_nhanh+': ':'')+(TEN_LOAI[g.loai]||g.loai)+(g.ghi_chu?' — '+g.ghi_chu:'')); });
   const dsNgay=[...s.ngayT].sort((a,b)=>a.ngay<b.ngay?1:-1);
   const nenThu={}; (ss?ss.chiTiet:[]).forEach(c=>nenThu[c.thu]=c.tbNen);
   const tongNay=ngayT.reduce((a,n)=>a+tienNgay(n,cns),0);
@@ -1349,7 +1591,8 @@ function veDoanhThu(){
 
   $('#main').innerHTML=`
   <div class="view">
-  ${head('Số','Doanh thu','Số D5 iPOS theo ngày, kênh, quán và khung giờ. Sơ bộ, chưa đối soát kế toán.')}
+  ${head('Số','Doanh thu','Số D5 iPOS theo ngày, kênh, quán và khung giờ. Sơ bộ, chưa đối soát kế toán.',
+    S.me.vai==='chu'?'<button class="btn pri" id="themGC">+ Ghi chú ngày</button>':'')}
 
   <div class="card bl">
     <div class="blr"><span class="bll">Tháng xem</span>
@@ -1377,15 +1620,15 @@ function veDoanhThu(){
 
   ${kq?`<div class="card">
     <div class="card-h"><div><h2>Theo kênh · ${tenTh(th)}</h2>
-      <p>So với cùng các thứ ở ${tenTh(S.thNen)}. Bảng <code>doanh_thu</code> không có cột chi nhánh nên khối này là <b>cả công ty</b>, không lọc theo quán được.${
-        tqd && tqd.dong.length ? ` <b class="tx-bad">Cột lệch ở đây còn gồm cả phần ${tqd.dong.join(', ')} đã đóng</b> — xem khối "Vì sao cả công ty lệch" ngay dưới để tách ra. Muốn xem kênh đã tách theo quán thì mở mục <b>Hiệu quả kênh</b>.`:''}</p></div></div>
-    <div class="tbl"><table><thead><tr><th>Kênh</th><th class="n">${tenTh(th)} (tr)</th>
+      <p>Lấy từ <b>dòng món</b> nên <b>lọc theo quán được</b>, đang tính ${cns.join(' + ')}. So với cùng các thứ ở ${tenTh(S.thNen)}, cũng chỉ ${cns.length} quán này.${monXong?'':' <b>Đang lấy dòng món…</b>'}</p></div></div>
+    <div class="tbl"><table><thead><tr><th>Kênh</th><th class="n">Tiền món ${tenTh(th)} (tr)</th>
       <th class="n">Nền ${tenTh(S.thNen)} (tr)</th><th class="n">Lệch</th><th class="n">Target tháng</th></tr></thead>
-      <tbody>${Object.keys(KENH).map(k=>{const a=kq.nay[k]||0,b=kq.nen[k],d=b?(a/b-1)*100:null,tg=s.lay('kenh',k);
+      <tbody>${Object.keys(KENH).filter(k=>(kq.nay[k]||0)>0||kq.nen[k]).map(k=>{const a=kq.nay[k]||0,b=kq.nen[k],d=b?(a/b-1)*100:null,tg=s.lay('kenh',k);
         return `<tr><td>${KENH[k]}</td><td class="n"><b>${tr1(a)}</b></td>
           <td class="n">${b===null?'<span class="mute">chưa có</span>':tr1(b)}</td>
           <td class="n ${d===null?'':(d>=0?'tx-ok':'tx-bad')}"><b>${d===null?'—':dauPC(d/100)}</b></td>
           <td class="n">${tg?pc1(a/tg*100):'<span class="mute">chưa có</span>'}</td></tr>`}).join('')}</tbody></table></div>
+    <p class="note" style="margin:12px 0 0">Đây là <b>tiền từ món</b>, không phải tổng doanh thu D5 (${tr1(tongNay)} tr) — chênh là phí giao, phụ thu và dòng không phải món. Cột target là target cả tháng của <b>cả công ty</b>, chỉ để tham khảo khi đang lọc quán.</p>
   </div>`:''}
 
   ${tqd?veTachQuanDong(tqd,th,S.thNen):''}
@@ -1428,7 +1671,7 @@ function veDoanhThu(){
           <td class="n">${bi?tr0(t*1e6/bi):'—'}</td>
           ${CN.map(c=>`<td class="n">${tr1(Number((n.chi_nhanh_vnd||{})[c]||0)/1e6)}</td>`).join('')}
           <td class="n ${d===null?'':(d>=0?'tx-ok':'tx-bad')}">${nghi?'<span class="mute">nghỉ bán</span>':(d===null?'—':dauPC(d/100))}</td>
-          <td style="font-size:11px;color:var(--muted)">${esc(gc.slice(0,70))}</td></tr>`;
+          <td style="font-size:11px;color:var(--muted)">${(ghiChuId[n.ngay]||[]).map(x=>`<button class="lnk" type="button" data-gc="${x.id}">${esc((TEN_LOAI[x.loai]||x.loai)+(x.chi_nhanh?' · '+x.chi_nhanh:''))}</button>`).join(' ')}${esc(gc.slice(0,60))}</td></tr>`;
       }).join('')}</tbody>
     </table></div>
   </div>
@@ -1442,7 +1685,11 @@ function veDoanhThu(){
   const a=$('#segTh'); if(a) a.addEventListener('click',e=>{const b=e.target.closest('button[data-t]'); if(!b) return; S.thangSo=b.dataset.t; S.gioTh=null; S.thNen=null; veDoanhThu();});
   const b2=$('#segThNen'); if(b2) b2.addEventListener('click',e=>{const b=e.target.closest('button[data-n]'); if(!b) return; S.thNen=b.dataset.n; veDoanhThu();});
   noiThanhQuan('segQuan', veDoanhThu);
-  taiGio(S.thangSo).then(()=>veGio(cns)).catch(e=>{ const el=$('#khungGio'); if(el) el.innerHTML='<div class="empty">Không lấy được số giờ.</div>'; console.error(e); });
+  Promise.all([taiGio(th), taiGio(S.thNen)]).then(()=>veGio(cns))
+    .catch(e=>{ const el=$('#khungGio'); if(el) el.innerHTML='<div class="empty">Không lấy được số giờ.</div>'; console.error(e); });
+  if(!monXong) Promise.all([taiMonKy(th), taiMonKy(S.thNen)]).then(()=>{ if(S.view==='doanh-thu') veDoanhThu(); }).catch(console.error);
+  const tg=$('#themGC'); if(tg) tg.addEventListener('click',()=>formGhiChu(null));
+  $$('#main [data-gc]').forEach(el=>el.addEventListener('click',()=>formGhiChu((S.ghichu||[]).find(x=>String(x.id)===el.dataset.gc))));
 }
 
 /* ============ MÓN ============ */
