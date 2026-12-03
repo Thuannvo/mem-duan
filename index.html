@@ -842,11 +842,17 @@ function leNgay(n, cns){
   if(!n) return 0; const v=n.chi_nhanh_le_vnd||{};
   return (cns&&cns.length?cns:CN).reduce((s,c)=>s+Number(v[c]||0),0)/1e6;
 }
+/* ⚠️ chi_nhanh_bill lồng HAI tầng: {quán: {kênh: số bill}}, không phải số phẳng.
+   Đọc như số phẳng thì ra NaN rồi về 0 — đã mắc lỗi này 04/12. */
 function billNgay(n, cns){
   if(!n) return 0;
-  const v=n.chi_nhanh_bill||{};
-  if(!cns || !cns.length || !Object.keys(v).length) return Number(n.bill||0);
-  return cns.reduce((s,c)=>s+Number(v[c]||0),0);
+  const v=n.chi_nhanh_bill||{}, ks=Object.keys(v);
+  if(!ks.length) return Number(n.bill||0);
+  const dem=c=>{ const x=v[c];
+    if(x===undefined||x===null) return 0;
+    if(typeof x==='number') return Number(x)||0;
+    return Object.values(x).reduce((s,y)=>s+(Number(y)||0),0); };
+  return (cns&&cns.length?cns:ks).reduce((s,c)=>s+dem(c),0);
 }
 const thangTruoc = th => { const c=cacThang(), i=c.indexOf(th); return i>0?c[i-1]:null; };
 const moiNgayBan = () => (S.ngay||[]).filter(n=>n.trang_thai==='ok').sort((a,b)=>a.ngay<b.ngay?-1:1);
