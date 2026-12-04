@@ -411,6 +411,12 @@ tr[data-id]:hover td{background:var(--soft)}
 .fmoc select option{color:var(--ink);background:#fff}
 .ctb.nh{fill:#9ec4ad}
 .ctn{fill:#c9d6cd}
+/* thẻ nổi bật — việc đang theo dõi mỗi ngày */
+.card.noibat{border:2px solid var(--pine);box-shadow:0 6px 22px rgba(21,63,50,.13);position:relative;overflow:hidden}
+.card.noibat::before{content:'';position:absolute;inset:0 auto 0 0;width:5px;background:var(--pine)}
+.nb-tag{display:inline-block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:800;
+  color:#fff;background:var(--pine);padding:3px 9px;border-radius:999px;margin-bottom:7px}
+.card.noibat>.card-h h2{font-size:19px}
 .lnk{font:inherit;font-size:10.5px;padding:1px 6px;margin-right:4px;border-radius:999px;cursor:pointer;
   border:1px solid var(--line);background:var(--soft);color:var(--ink)}
 .lnk:hover{border-color:var(--pine);color:var(--pine)}
@@ -566,7 +572,7 @@ async function taiDuLieu(){
     sb.from('nguoi_dung').select('id,ho_ten,email,vai,bo_phan,chi_nhanh,dang_lam').order('ho_ten'),
     sb.from('mang').select('*').order('thu_tu'),
     layHet(o=>sb.from('doanh_thu').select('ngay,kenh,tien_tr',o).order('ngay').order('id')),
-    layHet(o=>sb.from('ngay').select('ngay,trang_thai,bill,chi_nhanh_vnd,chi_nhanh_le_vnd,chi_nhanh_bill',o).order('ngay')),
+    layHet(o=>sb.from('ngay').select('ngay,trang_thai,bill,chi_nhanh_vnd,chi_nhanh_le_vnd,chi_nhanh_bill,chi_nhanh_kenh_vnd',o).order('ngay')),
     layHet(o=>sb.from('chi_so').select('ngay,khoa,gia_tri',o).order('ngay').order('id')),
     sb.from('ghi_chu_ngay').select('*').order('ngay'),
     sb.from('muc_tieu').select('*'),
@@ -951,6 +957,200 @@ function monDanhGia(ds, theoMon, theoNhom, doi, bk, ngays, giua){
   return dg;
 }
 
+/* ============ ĐO TÁC ĐỘNG ĐÓNG NGUYỄN TRÃI ============
+   Phương pháp lấy nguyên từ MEM-CLAUDE/DO_DICH_CHUYEN_NT.md:
+   4 thước (tiền theo thứ · bill/ngày · tách quầy–app · tiền mỗi bill),
+   nền loại ngày nghỉ và ngày dịp, và NGƯỠNG NHIỄU theo số ngày đã có.
+   Trước 14 ngày thì CHỈ GHI SỐ, không kết luận. */
+const NT_QUAN = 'Nguyễn Trãi';
+const NT_THANG_DONG = '2026-12';                 /* tháng đầu NT không bán */
+const NT_NEN = '2026-11';
+const NGAY_DIP = ['2026-11-19','2026-11-20'];    /* dịp 20/11, bỏ khỏi nền */
+const KENH_QUAY = ['onsite','takeaway'];
+
+/* ngày đủ sạch để làm nền */
+function nenSach(n){
+  if(n.trang_thai!=='ok') return false;
+  if(NGAY_DIP.includes(n.ngay)) return false;
+  return !(S.ghichu||[]).some(g=>g.ngay===n.ngay && g.loai!=='half');
+}
+/* tiền quầy / app của một quán trong một ngày */
+function tachQuayApp(n, cns){
+  const v=n.chi_nhanh_kenh_vnd||{}; let quay=0, app=0;
+  (cns&&cns.length?cns:CN).forEach(c=>{
+    const k=v[c]||{};
+    Object.keys(k).forEach(kk=>{
+      const t=Number(k[kk]||0)/1e6;
+      if(KENH_QUAY.includes(kk)) quay+=t; else if(kk!=='b2b') app+=t;
+    });
+  });
+  return {quay, app};
+}
+function billQuayApp(n, cns){
+  const v=n.chi_nhanh_bill||{}; let quay=0, app=0;
+  (cns&&cns.length?cns:CN).forEach(c=>{
+    const k=v[c]; if(!k || typeof k==='number') return;
+    Object.keys(k).forEach(kk=>{
+      const t=Number(k[kk]||0);
+      if(KENH_QUAY.includes(kk)) quay+=t; else if(kk!=='b2b') app+=t;
+    });
+  });
+  return {quay, app};
+}
+
+/* Nền theo từng thứ, tính sống từ Supabase (không chép tay số nào) */
+function nenTheoThu(thNen, cns, lay){
+  const o={};
+  (S.ngay||[]).forEach(n=>{
+    if(thCua(n.ngay)!==thNen || !nenSach(n)) return;
+    const t=thuCua(n.ngay); (o[t]=o[t]||[]).push(lay(n,cns));
+  });
+  const tb={}; Object.keys(o).forEach(t=>{ tb[t]=o[t].reduce((s,v)=>s+v,0)/o[t].length; });
+  return {tb, so:Object.fromEntries(Object.keys(o).map(t=>[t,o[t].length]))};
+}
+/* Độ lệch ngày-sang-ngày trong CÙNG MỘT THỨ, ra ngưỡng nhiễu */
+function nhieuNen(thNen, cns){
+  const N=nenTheoThu(thNen,cns,tienNgay), r=[];
+  (S.ngay||[]).forEach(n=>{
+    if(thCua(n.ngay)!==thNen || !nenSach(n)) return;
+    const m=N.tb[thuCua(n.ngay)]; if(m>0) r.push(tienNgay(n,cns)/m-1);
+  });
+  if(r.length<4) return null;
+  const tb=r.reduce((s,v)=>s+v,0)/r.length;
+  const sd=Math.sqrt(r.reduce((s,v)=>s+(v-tb)**2,0)/(r.length-1));
+  return {cv:sd*100, soNgay:r.length};
+}
+
+function doNT(th){
+  const nen=NT_NEN;
+  const con=CN.filter(c=>c!==NT_QUAN);
+  const ngayT=(S.ngay||[]).filter(n=>thCua(n.ngay)===th && n.trang_thai==='ok').sort((a,b)=>a.ngay<b.ngay?-1:1);
+  if(!ngayT.length) return null;
+  const Nt=nenTheoThu(nen,con,tienNgay), Nb=nenTheoThu(nen,con,billNgay);
+  const Nnt=nenTheoThu(nen,[NT_QUAN],tienNgay);
+  const Nq=nenTheoThu(nen,con,(n,c)=>tachQuayApp(n,c).quay), Na=nenTheoThu(nen,con,(n,c)=>tachQuayApp(n,c).app);
+  const Nbq=nenTheoThu(nen,con,(n,c)=>billQuayApp(n,c).quay), Nba=nenTheoThu(nen,con,(n,c)=>billQuayApp(n,c).app);
+  const nh=nhieuNen(nen,con);
+  let tien=0, bill=0, quay=0, app=0, bq=0, ba=0;
+  let nTien=0, nBill=0, nQuay=0, nApp=0, nNT=0, nBq=0, nBa=0, duTien=true, duBill=true, duQA=true;
+  ngayT.forEach(n=>{
+    const t=thuCua(n.ngay);
+    tien+=tienNgay(n,con); bill+=billNgay(n,con);
+    const qa=tachQuayApp(n,con), bqa=billQuayApp(n,con);
+    quay+=qa.quay; app+=qa.app; bq+=bqa.quay; ba+=bqa.app;
+    if(Nt.tb[t]!==undefined) nTien+=Nt.tb[t]; else duTien=false;
+    if(Nb.tb[t]!==undefined && Nb.tb[t]>0) nBill+=Nb.tb[t]; else duBill=false;
+    if(Nq.tb[t]!==undefined) nQuay+=Nq.tb[t]; else duQA=false;
+    if(Na.tb[t]!==undefined) nApp+=Na.tb[t];
+    if(Nbq.tb[t]!==undefined) nBq+=Nbq.tb[t];
+    if(Nba.tb[t]!==undefined) nBa+=Nba.tb[t];
+    if(Nnt.tb[t]!==undefined) nNT+=Nnt.tb[t];
+  });
+  const n=ngayT.length;
+  const bang = nh ? 1.96*nh.cv/Math.sqrt(n) : null;      /* ngưỡng nhiễu %, 95% */
+  const lech = duTien&&nTien ? (tien/nTien-1)*100 : null;
+  const doc  = (lech!==null && bang!==null) ? Math.abs(lech)>bang : false;
+  const chuyen = (duTien&&nNT>0) ? (tien-nTien)/nNT*100 : null;
+  return {th, nen, con, ngayT, n, nh, bang, lech, doc, chuyen,
+    tien, nTien, duTien, bill, nBill, duBill,
+    quay, nQuay, app, nApp, duQA, bq, ba, nBq, nBa,
+    moiBill: bill? tien*1e6/bill : null,
+    nMoiBill: (duBill&&nBill)? nTien*1e6/nBill : null,
+    theoQuan: con.map(c=>{
+      const Nc=nenTheoThu(nen,[c],tienNgay), Nbc=nenTheoThu(nen,[c],billNgay);
+      let a=0,b=0,na=0,nb=0,du=true;
+      ngayT.forEach(x=>{ const t=thuCua(x.ngay);
+        a+=tienNgay(x,[c]); b+=billNgay(x,[c]);
+        if(Nc.tb[t]!==undefined) na+=Nc.tb[t]; else du=false;
+        if(Nbc.tb[t]!==undefined) nb+=Nbc.tb[t]; });
+      return {c, tien:a, nen:na, du, bill:b, nBill:nb,
+        lech: du&&na? (a/na-1)*100 : null,
+        lechBill: nb? (b/nb-1)*100 : null};
+    }),
+    ntConSo: ngayT.reduce((s,x)=>s+tienNgay(x,[NT_QUAN]),0)
+  };
+}
+
+function veDoNT(th){
+  const d=doNT(th); if(!d) return '';
+  const tbNay=d.tien/d.n, tbNen=d.duTien?d.nTien/d.n:null;
+  const ket = !d.duTien ? {m:'mute', t:'Chưa đủ nền', p:`${tenTh(d.nen)} chưa có đủ các thứ tương ứng để so.`}
+    : !d.doc ? {m:'warn', t:'Chưa đọc được', p:`Mới ${d.n} ngày. Chênh ${dauPC(d.lech/100)} còn nằm trong nhiễu ±${pc1(d.bang)} — chưa kết luận được gì.`}
+    : d.lech>0 ? {m:'ok', t:'Có dấu hiệu chuyển về', p:`Cao hơn nền ${dauPC(d.lech/100)}, vượt ngưỡng nhiễu ±${pc1(d.bang)}.`}
+    : {m:'bad', t:'Chưa thấy chuyển về', p:`Thấp hơn nền ${dauPC(d.lech/100)}, vượt ngưỡng nhiễu ±${pc1(d.bang)}.`};
+  const dong=(ten,a,b,dv,ghi)=>{
+    const l=(b!==null&&b)?(a/b-1)*100:null;
+    return `<tr><td>${ten}</td><td class="n"><b>${dv==='d'?tr0(a):tr1(a)}</b></td>
+      <td class="n">${b===null?'<span class="mute">chưa có nền</span>':(dv==='d'?tr0(b):tr1(b))}</td>
+      <td class="n ${l===null?'':(l>=0?'tx-ok':'tx-bad')}"><b>${l===null?'—':dauPC(l/100)}</b></td>
+      <td style="font-size:11.5px;color:var(--muted)">${ghi||''}</td></tr>`;
+  };
+  const dg=[];
+  dg.push({muc:ket.m, tx:`<b>${ket.t}.</b> ${ket.p}`});
+  if(d.duTien) dg.push({muc:'',
+    tx:`Hai quán còn bán được <b>${tr1(tbNay)} tr mỗi ngày</b>, nền cùng thứ ở ${tenTh(d.nen)} là <b>${tr1(tbNen)} tr</b>. Nền đã bỏ ngày nghỉ và ngày dịp 19–20/11.`});
+  if(d.chuyen!==null && d.doc) dg.push({muc:'',
+    tx:`Quy ra: phần chênh bằng <b>${pc1(Math.abs(d.chuyen))}</b> lượng khách ${NT_QUAN} từng có. ${d.chuyen>0?'Tức là có chừng đó chuyển về':'Tức là chưa chuyển về mà còn hụt thêm'}.`});
+  else if(d.chuyen!==null) dg.push({muc:'',
+    tx:`Nếu đọc thô thì phần chênh bằng ${pc1(Math.abs(d.chuyen))} lượng khách ${NT_QUAN} từng có — <b>nhưng chưa vượt nhiễu nên chưa tính là chuyển về</b>.`});
+  const q=d.theoQuan.filter(x=>x.lech!==null);
+  if(q.length>1){
+    const s2=[...q].sort((a,b)=>a.lech-b.lech);
+    dg.push({muc: s2[0].lech>=0?'ok':'warn',
+      tx:`Hai quán: ${s2.map(x=>`<b>${x.c}</b> ${tr1(x.tien/d.n)} tr/ngày (${dauPC(x.lech/100)}${x.lechBill!==null?`, bill ${dauPC(x.lechBill/100)}`:''})`).join(' · ')}.`});
+    if(s2.length===2 && Math.sign(s2[0].lech)!==Math.sign(s2[1].lech))
+      dg.push({muc:'warn', tx:`Hai quán <b>ngược chiều nhau</b>. Phải biết quán nào đang bật cơ chế riêng (khối 0, hoạt động Noel) — phần lệch đó là của cơ chế, không phải của việc đóng ${NT_QUAN}.`});
+  }
+  if(d.duBill && d.nBill){
+    const lb=(d.bill/d.nBill-1)*100, lt=d.lech;
+    dg.push({muc: lb>=0?'ok':'bad',
+      tx: Math.abs(lb)<Math.abs(lt||0)
+        ? `Số khách gần như không đổi (${dauPC(lb/100)}) nhưng tiền ${dauPC((lt||0)/100)} → <b>giỏ hàng nhỏ lại</b>, không phải mất khách.`
+        : `Số khách ${dauPC(lb/100)}, tiền ${dauPC((lt||0)/100)} → mức lệch chủ yếu là <b>số khách</b>.`});
+  }
+  if(d.duQA && d.nQuay) dg.push({muc:'',
+    tx:`Tách đường: <b>quầy</b> ${tr1(d.quay/d.n)} tr/ngày so nền ${tr1(d.nQuay/d.n)} tr (${dauPC(d.quay/d.nQuay-1)}) · <b>app</b> ${tr1(d.app/d.n)} tr/ngày so ${tr1(d.nApp/d.n)} tr (${d.nApp?dauPC(d.app/d.nApp-1):'—'}). Khách ${NT_QUAN} đi bộ thì hiện ở quầy; gian hàng app tắt thì nhu cầu dồn sang Grab/Shopee hai quán này.`});
+  if(d.ntConSo>0.05) dg.push({muc:'bad',
+    tx:`⚠️ Cột ${NT_QUAN} vẫn còn <b>${tr1(d.ntConSo)} tr</b> trong ${tenTh(th)}. Quán đã đóng nên đây là <b>đơn B2B bấm sai chỗ</b> trên iPOS, không phải quán bán. Không cộng vào hai quán kia.`});
+  dg.push({muc:'', tx:`Bốn thứ làm số ${tenTh(th)} không sạch, phải trừ trước khi chốt: <b>mùa</b> (Noel, tất niên, quà Tết) · <b>cơ chế riêng</b> đang chạy ở chính hai quán này · <b>B2B</b> bấm vào ${NT_QUAN} · <b>quà Tết</b> đi qua quầy. Chấm mốc: <b>15/12 sơ bộ</b>, <b>01/01/2027 chốt</b>.`});
+
+  return `<div class="card noibat">
+    <div class="card-h"><div>
+      <div class="nb-tag">Đang theo dõi mỗi ngày</div>
+      <h2>Đóng ${NT_QUAN} — hai quán kia có tăng không?</h2>
+      <p>${d.n} ngày đã bán của ${tenTh(th)}, so với <b>cùng thứ trong tuần</b> ở ${tenTh(d.nen)}, chỉ ${d.con.join(' + ')}.</p></div>
+      <span class="pill ${ket.m}">${ket.t}</span></div>
+
+    <div class="stats" style="margin-bottom:14px">
+      <div class="card stat hero"><div class="lb">Chênh so nền cùng thứ</div>
+        <div class="v">${d.lech===null?'—':dauPC(d.lech/100)}</div>
+        <div class="c">${d.bang!==null?`Nhiễu ${d.n} ngày: ±${pc1(d.bang)} · ${d.doc?'<b>đã vượt nhiễu</b>':'chưa vượt'}`:'chưa tính được nhiễu'}</div></div>
+      <div class="card stat"><div class="lb">Ước % khách ${NT_QUAN} chuyển về</div>
+        <div class="v ${d.doc?'':'mute'}">${d.chuyen===null?'—':(d.doc?pc1(d.chuyen):'chưa đọc')}</div>
+        <div class="c">${d.chuyen===null?'':`Đọc thô: ${pc1(d.chuyen)} · giả định đang dùng là 30%`}</div></div>
+      <div class="card stat"><div class="lb">Còn bao nhiêu ngày tới mốc</div>
+        <div class="v">${Math.max(0,14-d.n)}</div>
+        <div class="c">Đủ 14 ngày (15/12) mới đọc được mức chuyển 30%</div></div>
+    </div>
+
+    <div class="tbl"><table><thead><tr><th>Thước đo</th><th class="n">${tenTh(th)}</th>
+      <th class="n">Nền ${tenTh(d.nen)}</th><th class="n">Lệch</th><th>Đọc thế nào</th></tr></thead><tbody>
+      ${dong('Tiền mỗi ngày (tr)', tbNay, tbNen, 't', 'thước chính')}
+      ${dong('Số bill mỗi ngày', d.bill/d.n, d.duBill&&d.nBill?d.nBill/d.n:null, 'd', 'có thêm khách hay không')}
+      ${dong('Tiền mỗi bill (đ)', d.moiBill||0, d.nMoiBill, 'd', 'giỏ hàng to hay nhỏ lại')}
+      ${dong('Quầy — tiền mỗi ngày (tr)', d.quay/d.n, d.duQA?d.nQuay/d.n:null, 't', 'khách đi bộ tới quán')}
+      ${dong('App — tiền mỗi ngày (tr)', d.app/d.n, d.nApp?d.nApp/d.n:null, 't', 'gian hàng app NT tắt')}
+      ${dong('Quầy — bill mỗi ngày', d.bq/d.n, d.nBq?d.nBq/d.n:null, 'd', 'khách tới quán có đông hơn không')}
+      ${dong('App — bill mỗi ngày', d.ba/d.n, d.nBa?d.nBa/d.n:null, 'd', 'đơn app có dồn sang không')}
+      ${d.theoQuan.map(x=>dong(x.c+' — tiền mỗi ngày (tr)', x.tien/d.n, x.du?x.nen/d.n:null, 't', 'đọc riêng từng quán')).join('')}
+      ${d.theoQuan.map(x=>dong(x.c+' — bill mỗi ngày', x.bill/d.n, x.nBill?x.nBill/d.n:null, 'd', '')).join('')}
+    </tbody></table></div>
+
+    <div class="dgl" style="margin-top:16px">${dg.map(x=>`<div class="dgrow ${x.muc}"><span class="dgd"></span><div>${x.tx}</div></div>`).join('')}</div>
+    <p class="note" style="margin:12px 0 0">Cách đo và các mốc chấm: <b>MEM-CLAUDE/DO_DICH_CHUYEN_NT.md</b>. Nhiễu tính sống từ ${d.nh?d.nh.soNgay:0} ngày sạch của ${tenTh(d.nen)}, không gõ tay. Mọi số sơ bộ, chưa đối soát kế toán.</p>
+  </div>`;
+}
+
 /* ============ TỔNG QUAN ============ */
 const MOC_SO = {homTruoc:'Hôm trước', tuanTruoc:'Cùng thứ tuần trước', tb4:'Trung bình 4 tuần cùng thứ'};
 
@@ -1063,6 +1263,8 @@ function veTongQuan(){
     <div class="blr"><span class="bll">Quán</span>${thanhQuan('segQuan',th)}</div>
     <p class="note" style="margin:8px 0 0">Đang xem <b>${cns.length} quán</b>: ${cns.join(', ')||'chưa có quán nào bán'}. Mọi so sánh bên dưới đều lấy nền <b>đúng ${cns.length} quán này</b> và <b>đúng các thứ trong tuần đã có số</b>, không so với cả tháng.</p>
   </div>`:''}
+
+  ${coTien && th>=NT_THANG_DONG && !S.cns.length ? veDoNT(th) : ''}
 
   ${coTien && nn ? `<div class="stats">
     <div class="card stat hero">
