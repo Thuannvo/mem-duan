@@ -1,0 +1,100 @@
+name: Supabase keepalive
+
+# Supabase Free plan tam dung (pause) project neu ~7 ngay khong co truy van DB.
+# Workflow nay goi Supabase 2 lan/ngay de project luon duoc tinh la dang hoat dong.
+# Repo public => GitHub Actions mien phi, khong phat sinh chi phi.
+#
+# Thu tu uu tien:
+#   1) RPC public.keepalive()  -> can chay 1 lan doan SQL trong README muc Keepalive
+#   2) Dang nhap bang secrets MEM_EMAIL / MEM_PASSWORD roi SELECT 1 dong (neu co secrets)
+#   3) Goi bang voi key public (bi RLS chan nhung van la 1 truy van toi Postgres)
+
+on:
+  schedule:
+    - cron: '23 1 * * *'    # 08:23 gio VN
+    - cron: '23 13 * * *'   # 20:23 gio VN (du phong neu lan sang bi GitHub bo nhip)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: https://aqqhmcitjflhsczhmfpu.supabase.co
+      SUPABASE_KEY: sb_publishable_mnj1_gTP5uisohd4H2mYGw_Wr9hoYH7
+      MEM_EMAIL: ${{ secrets.MEM_EMAIL }}
+      MEM_PASSWORD: ${{ secrets.MEM_PASSWORD }}
+    steps:
+      - name: Ping Supabase
+        run: |
+          set -u
+          H_KEY="apikey: $SUPABASE_KEY"
+          H_ANON="Authorization: Bearer $SUPABASE_KEY"
+
+          try_rpc() {
+            for TRY in 1 2 3; do
+              CODE=$(curl -s -o /tmp/rpc.json -w '%{http_code}' --max-time 25 -X POST \
+                -H "$H_KEY" -H "$H_ANON" -H 'Content-Type: application/json' \
+                -d '{}' "$SUPABASE_URL/rest/v1/rpc/keepalive")
+              echo "rpc keepalive lan $TRY -> HTTP $CODE"
+              [ "$CODE" = "200" ] && return 0
+              sleep $((TRY * 5))
+            done
+            return 1
+          }
+
+          try_login() {
+            [ -n "${MEM_EMAIL:-}" ] && [ -n "${MEM_PASSWORD:-}" ] || return 1
+            TOKEN=$(curl -s --max-time 25 -X POST \
+              -H "$H_KEY" -H 'Content-Type: application/json' \
+              -d "$(printf '{"email":"%s","password":"%s"}' "$MEM_EMAIL" "$MEM_PASSWORD")" \
+              "$SUPABASE_URL/auth/v1/token?grant_type=password" \
+              | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+            [ -n "$TOKEN" ] || { echo "dang nhap that bai"; return 1; }
+            CODE=$(curl -s -o /tmp/sel.json -w '%{http_code}' --max-time 25 \
+              -H "$H_KEY" -H "Authorization: Bearer $TOKEN" \
+              "$SUPABASE_URL/rest/v1/ngay?select=*&limit=1")
+            echo "select sau dang nhap -> HTTP $CODE"
+            [ "$CODE" = "200" ]
+          }
+
+          try_anon() {
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 \
+              -H "$H_KEY" -H "$H_ANON" "$SUPABASE_URL/rest/v1/ngay?select=*&limit=1")
+            echo "goi bang voi key public -> HTTP $CODE"
+            [ "$CODE" = "200" ] || [ "$CODE" = "401" ] || [ "$CODE" = "403" ]
+          }
+
+          if try_rpc; then
+            echo "OK: keepalive qua RPC."
+          elif try_login; then
+            echo "OK: keepalive qua dang nhap + select."
+          elif try_anon; then
+            echo "::warning::Chua co RPC keepalive va chua co secrets dang nhap. Van co 1 truy van toi Postgres, nhung nen lam theo README muc Keepalive cho chac."
+          else
+            echo "::error::Khong goi duoc Supabase. Project co the dang paused, doi key, hoac doi URL."
+            exit 1
+          fi
+
+      - name: Giu repo active (GitHub tat cron sau 60 ngay repo khong co commit)
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%u)" != "1" ]; then echo "Khong phai thu Hai, bo qua."; exit 0; fi
+          REMOTE="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git clone --depth 1 --branch keepalive "$REMOTE" hb 2>/dev/null || {
+            mkdir -p hb && cd hb && git init -q && git checkout -q -b keepalive \
+              && git remote add origin "$REMOTE" && cd ..
+          }
+          date -u +"%Y-%m-%dT%H:%M:%SZ keepalive ok" >> hb/heartbeat.log
+          cd hb
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add heartbeat.log
+          git commit -q -m "chore: heartbeat $(date -u +%F) [skip ci]"
+          git push -q origin keepalive
