@@ -614,7 +614,7 @@ function batRealtime(){
 
 /* ============ KHUNG ============ */
 const NHOM = [
-  ['Số', [['tong-quan','Tổng quan'],['doanh-thu','Doanh thu'],['hieu-qua','Hiệu quả kênh'],['mon','Món'],['app','Food App']]],
+  ['Số', [['tong-quan','Tổng quan'],['doanh-thu','Doanh thu'],['b2b','B2B'],['hieu-qua','Hiệu quả kênh'],['mon','Món'],['app','Food App']]],
   ['Công việc', [['viec','Việc'],['lich','Lịch']]],
   ['Theo dõi', [['du_an','Dự án'],['mang','Mảng']]],
   ['Quản trị', [['nguoi','Người'],['nhat_ky','Nhật ký']]]
@@ -622,7 +622,7 @@ const NHOM = [
 function mucChoVai(){
   const laChu=S.me.vai==='chu', ql=S.me.vai==='quan_ly';
   return NHOM.map(([lb,ms])=>[lb,ms.filter(([k])=>{
-    if(k==='doanh-thu'||k==='hieu-qua'||k==='mon'||k==='app') return laChu||ql;
+    if(k==='doanh-thu'||k==='b2b'||k==='hieu-qua'||k==='mon'||k==='app') return laChu||ql;
     if(k==='mang') return laChu||ql;
     if(k==='nguoi'||k==='nhat_ky') return laChu;
     return true;
@@ -643,7 +643,7 @@ function navTrong(){
   }).join('');
 }
 function veNoiDung(){
-  (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,'hieu-qua':veHieuQua,mon:veMon,app:veApp,viec:veViec,
+  (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,b2b:veB2B,'hieu-qua':veHieuQua,mon:veMon,app:veApp,viec:veViec,
      du_an:veDuAn, mang:veMang, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
 }
 function veKhung(){
@@ -986,6 +986,61 @@ function tachQuayApp(n, cns){
   });
   return {quay, app};
 }
+/* Bill KHÁCH LẺ: bỏ đơn B2B ra khỏi phép đếm.
+   chi_nhanh_bill lồng hai tầng {quán:{kênh:số bill}} nên trừ được đúng khoá b2b.
+   Dòng cũ chỉ có số phẳng thì không tách được → trả về cả cụm, kèm cờ để màn báo rõ. */
+function billLeNgay(n, cns){
+  if(!n) return 0;
+  const v=n.chi_nhanh_bill||{}, ks=Object.keys(v);
+  if(!ks.length) return Number(n.bill||0);
+  const dem=c=>{ const x=v[c];
+    if(x===undefined||x===null) return 0;
+    if(typeof x==='number') return Number(x)||0;
+    return Object.keys(x).reduce((s,kk)=>s+(kk==='b2b'?0:(Number(x[kk])||0)),0); };
+  return (cns&&cns.length?cns:ks).reduce((s,c)=>s+dem(c),0);
+}
+
+/* ============ B2B: TIỀN VÀ SỐ ĐƠN CỦA MỘT NGÀY ============
+   Nguồn chuẩn là chi_nhanh_kenh_vnd[quán].b2b — nó cho biết đơn bấm vào QUÁN NÀO.
+   Từ 01/12 Nguyễn Trãi đã đóng nên B2B rơi vào quán đang bán; phải nhìn được chỗ đó. */
+function b2bNgay(n, cns){
+  if(!n) return {tien:0, don:0, theoQuan:{}, coKenh:false, coDon:false};
+  const v=n.chi_nhanh_kenh_vnd||{}, b=n.chi_nhanh_bill||{};
+  const ds=(cns&&cns.length?cns:CN);
+  let tien=0, don=0, coKenh=false, coDon=false; const tq={};
+  ds.forEach(c=>{
+    const k=v[c];
+    const t=(k && typeof k==='object') ? Number(k.b2b||0)/1e6 : 0;
+    if(k && typeof k==='object') coKenh=true;
+    const x=b[c];
+    const sd=(x && typeof x==='object') ? Number(x.b2b||0) : 0;
+    if(x && typeof x==='object') coDon=true;
+    if(t||sd) tq[c]={tien:t, don:sd};
+    tien+=t; don+=sd;
+  });
+  return {tien, don, theoQuan:tq, coKenh, coDon};
+}
+/* Cộng B2B cho một tháng, kèm số ngày có đơn và chỗ bấm theo quán */
+function b2bThang(th, cns){
+  const ngayT=(S.ngay||[]).filter(n=>thCua(n.ngay)===th).sort((a,b)=>a.ngay<b.ngay?-1:1);
+  let tien=0, don=0, ngayCo=0, thieuKenh=0; const tq={}, theoNgay=[];
+  ngayT.forEach(n=>{
+    const r=b2bNgay(n,cns);
+    if(!r.coKenh) thieuKenh++;
+    tien+=r.tien; don+=r.don;
+    if(r.tien>0.005) ngayCo++;
+    Object.keys(r.theoQuan).forEach(c=>{
+      tq[c]=tq[c]||{tien:0,don:0}; tq[c].tien+=r.theoQuan[c].tien; tq[c].don+=r.theoQuan[c].don; });
+    theoNgay.push({ngay:n.ngay, thu:thuCua(n.ngay), trang_thai:n.trang_thai, ...r});
+  });
+  /* kiểm chéo với bảng doanh_thu (cột kênh b2b) */
+  const dtB2b=(S.dt||[]).filter(r=>thCua(r.ngay)===th && r.kenh==='b2b')
+    .reduce((a,r)=>a+Number(r.tien_tr||0),0);
+  return {th, ngayT, theoNgay, tien, don, ngayCo, thieuKenh, theoQuan:tq, dtB2b,
+    moiDon: don? tien/don : null,
+    soNgay: ngayT.length};
+}
+
 function billQuayApp(n, cns){
   const v=n.chi_nhanh_bill||{}; let quay=0, app=0;
   (cns&&cns.length?cns:CN).forEach(c=>{
@@ -1010,10 +1065,10 @@ function nenTheoThu(thNen, cns, lay){
 }
 /* Độ lệch ngày-sang-ngày trong CÙNG MỘT THỨ, ra ngưỡng nhiễu */
 function nhieuNen(thNen, cns){
-  const N=nenTheoThu(thNen,cns,tienNgay), r=[];
+  const N=nenTheoThu(thNen,cns,leNgay), r=[];
   (S.ngay||[]).forEach(n=>{
     if(thCua(n.ngay)!==thNen || !nenSach(n)) return;
-    const m=N.tb[thuCua(n.ngay)]; if(m>0) r.push(tienNgay(n,cns)/m-1);
+    const m=N.tb[thuCua(n.ngay)]; if(m>0) r.push(leNgay(n,cns)/m-1);
   });
   if(r.length<4) return null;
   const tb=r.reduce((s,v)=>s+v,0)/r.length;
@@ -1026,8 +1081,8 @@ function doNT(th){
   const con=CN.filter(c=>c!==NT_QUAN);
   const ngayT=(S.ngay||[]).filter(n=>thCua(n.ngay)===th && n.trang_thai==='ok').sort((a,b)=>a.ngay<b.ngay?-1:1);
   if(!ngayT.length) return null;
-  const Nt=nenTheoThu(nen,con,tienNgay), Nb=nenTheoThu(nen,con,billNgay);
-  const Nnt=nenTheoThu(nen,[NT_QUAN],tienNgay);
+  const Nt=nenTheoThu(nen,con,leNgay), Nb=nenTheoThu(nen,con,billLeNgay);
+  const Nnt=nenTheoThu(nen,[NT_QUAN],leNgay);
   const Nq=nenTheoThu(nen,con,(n,c)=>tachQuayApp(n,c).quay), Na=nenTheoThu(nen,con,(n,c)=>tachQuayApp(n,c).app);
   const Nbq=nenTheoThu(nen,con,(n,c)=>billQuayApp(n,c).quay), Nba=nenTheoThu(nen,con,(n,c)=>billQuayApp(n,c).app);
   const nh=nhieuNen(nen,con);
@@ -1035,7 +1090,7 @@ function doNT(th){
   let nTien=0, nBill=0, nQuay=0, nApp=0, nNT=0, nBq=0, nBa=0, duTien=true, duBill=true, duQA=true;
   ngayT.forEach(n=>{
     const t=thuCua(n.ngay);
-    tien+=tienNgay(n,con); bill+=billNgay(n,con);
+    tien+=leNgay(n,con); bill+=billLeNgay(n,con);
     const qa=tachQuayApp(n,con), bqa=billQuayApp(n,con);
     quay+=qa.quay; app+=qa.app; bq+=bqa.quay; ba+=bqa.app;
     if(Nt.tb[t]!==undefined) nTien+=Nt.tb[t]; else duTien=false;
@@ -1057,17 +1112,18 @@ function doNT(th){
     moiBill: bill? tien*1e6/bill : null,
     nMoiBill: (duBill&&nBill)? nTien*1e6/nBill : null,
     theoQuan: con.map(c=>{
-      const Nc=nenTheoThu(nen,[c],tienNgay), Nbc=nenTheoThu(nen,[c],billNgay);
+      const Nc=nenTheoThu(nen,[c],leNgay), Nbc=nenTheoThu(nen,[c],billLeNgay);
       let a=0,b=0,na=0,nb=0,du=true;
       ngayT.forEach(x=>{ const t=thuCua(x.ngay);
-        a+=tienNgay(x,[c]); b+=billNgay(x,[c]);
+        a+=leNgay(x,[c]); b+=billLeNgay(x,[c]);
         if(Nc.tb[t]!==undefined) na+=Nc.tb[t]; else du=false;
         if(Nbc.tb[t]!==undefined) nb+=Nbc.tb[t]; });
       return {c, tien:a, nen:na, du, bill:b, nBill:nb,
         lech: du&&na? (a/na-1)*100 : null,
         lechBill: nb? (b/nb-1)*100 : null};
     }),
-    ntConSo: ngayT.reduce((s,x)=>s+tienNgay(x,[NT_QUAN]),0)
+    ntConSo: ngayT.reduce((s,x)=>s+tienNgay(x,[NT_QUAN]),0),
+    b2b: b2bThang(th, CN)
   };
 }
 
@@ -1089,6 +1145,7 @@ function veDoNT(th){
   dg.push({muc:ket.m, tx:`<b>${ket.t}.</b> ${ket.p}`});
   if(d.duTien) dg.push({muc:'',
     tx:`Hai quán còn bán được <b>${tr1(tbNay)} tr mỗi ngày</b>, nền cùng thứ ở ${tenTh(d.nen)} là <b>${tr1(tbNen)} tr</b>. Nền đã bỏ ngày nghỉ và ngày dịp 19–20/11.`});
+  dg.push({muc:'', tx:`Số trên bảng này là <b>tiền khách lẻ, đã trừ đơn B2B</b> ở cả ${tenTh(th)} và nền ${tenTh(d.nen)}. Không trừ thì một đơn B2B bấm vào quán sẽ làm quán đó trông như đang tăng. Tiền B2B xem riêng ở mục <b>B2B</b>.`});
   if(d.chuyen!==null && d.doc) dg.push({muc:'',
     tx:`Quy ra: phần chênh bằng <b>${pc1(Math.abs(d.chuyen))}</b> lượng khách ${NT_QUAN} từng có. ${d.chuyen>0?'Tức là có chừng đó chuyển về':'Tức là chưa chuyển về mà còn hụt thêm'}.`});
   else if(d.chuyen!==null) dg.push({muc:'',
@@ -1112,6 +1169,11 @@ function veDoNT(th){
     tx:`Tách đường: <b>quầy</b> ${tr1(d.quay/d.n)} tr/ngày so nền ${tr1(d.nQuay/d.n)} tr (${dauPC(d.quay/d.nQuay-1)}) · <b>app</b> ${tr1(d.app/d.n)} tr/ngày so ${tr1(d.nApp/d.n)} tr (${d.nApp?dauPC(d.app/d.nApp-1):'—'}). Khách ${NT_QUAN} đi bộ thì hiện ở quầy; gian hàng app tắt thì nhu cầu dồn sang Grab/Shopee hai quán này.`});
   if(d.ntConSo>0.05) dg.push({muc:'bad',
     tx:`⚠️ Cột ${NT_QUAN} vẫn còn <b>${tr1(d.ntConSo)} tr</b> trong ${tenTh(th)}. Quán đã đóng nên đây là <b>đơn B2B bấm sai chỗ</b> trên iPOS, không phải quán bán. Không cộng vào hai quán kia.`});
+  const bq=d.b2b, bqCon=d.con.filter(c=>bq.theoQuan[c] && bq.theoQuan[c].tien>0.005);
+  if(bqCon.length) dg.push({muc:'bad',
+    tx:`⚠️ <b>B2B đang bấm vào quán đang bán</b>: ${bqCon.map(c=>`${c} ${tr1(bq.theoQuan[c].tien)} tr${bq.theoQuan[c].don?` / ${tr0(bq.theoQuan[c].don)} đơn`:''}`).join(' · ')} trong ${tenTh(th)}. ${NT_QUAN} đóng rồi nên không còn chỗ nào hứng B2B. Bảng trên <b>đã trừ ra</b>, nhưng mọi báo cáo khác phải trừ bằng tay.`});
+  else if(bq.tien>0.005) dg.push({muc:'',
+    tx:`B2B ${tenTh(th)} được <b>${tr1(bq.tien)} tr</b>${bq.don?` / ${tr0(bq.don)} đơn`:''}, bấm vào ${NT_QUAN} nên không lẫn vào hai quán đang bán.`});
   dg.push({muc:'', tx:`Bốn thứ làm số ${tenTh(th)} không sạch, phải trừ trước khi chốt: <b>mùa</b> (Noel, tất niên, quà Tết) · <b>cơ chế riêng</b> đang chạy ở chính hai quán này · <b>B2B</b> bấm vào ${NT_QUAN} · <b>quà Tết</b> đi qua quầy. Chấm mốc: <b>15/12 sơ bộ</b>, <b>01/01/2027 chốt</b>.`});
 
   return `<div class="card noibat">
@@ -1998,6 +2060,151 @@ function veMonThan(){
     'Máy đọc số trên trang này rồi viết ra.', monDanhGia(ds, theoMon, theoNhom, doi, bk, ngays, giua));
   $('#segK').addEventListener('click',e=>{ const b=e.target.closest('button[data-k]'); if(!b) return;
     S.monKenh=b.dataset.k||null; veMonThan(); });
+}
+
+/* ============ B2B — KHÁCH DOANH NGHIỆP ============
+   Màn riêng vì B2B KHÔNG đi theo nhịp quán: vài đơn to, không đều ngày.
+   Đọc chung với khách lẻ thì một đơn 6 tr làm cả tháng trông như đang tăng.
+   Nguồn: chi_nhanh_kenh_vnd[quán].b2b (tiền) + chi_nhanh_bill[quán].b2b (số đơn),
+   kiểm chéo với bảng doanh_thu kênh b2b. Không gõ tay số nào. */
+function veB2B(){
+  if(!coSo()){
+    $('#main').innerHTML=`<div class="view">${head('Số','B2B','')}
+    <div class="card"><div class="empty"><b>Tài khoản của bạn không xem được số tiền</b></div></div></div>`; return;
+  }
+  const ths=cacThang();
+  if(!S.thB2b || !ths.includes(S.thB2b)) S.thB2b=thangMoi();
+  const th=S.thB2b, thN=thangTruoc(th);
+  const b=b2bThang(th,CN), bn=thN?b2bThang(thN,CN):null;
+  const s=soThang(th), target=s.lay('thang','b2b');
+  const moi=ths.map(t=>b2bThang(t,CN));
+  const coDon=b.theoNgay.filter(x=>x.tien>0.005).sort((a,b2)=>a.ngay<b2.ngay?1:-1);
+  const quanDangBan=quanBan(th);
+
+  /* khoảng trống dài nhất không có đơn */
+  let trong=0, maxTrong=0, dauTrong=null, dauMax=null;
+  b.theoNgay.forEach(x=>{
+    if(x.tien>0.005){ trong=0; dauTrong=null; }
+    else { if(!trong) dauTrong=x.ngay; trong++; if(trong>maxTrong){maxTrong=trong; dauMax=dauTrong;} }
+  });
+  const to=coDon.length?coDon.reduce((a,x)=>x.tien>a.tien?x:a,coDon[0]):null;
+  const conNgay=Math.max(0, (s.soNgayBan||0) - (s.banDuoc||[]).length);
+
+  const dg=[];
+  dg.push({muc: b.tien>0?'':'bad',
+    tx: b.tien>0
+      ? `<b>${tenTh(th)} B2B được ${tr1(b.tien)} tr</b>${b.don?` từ <b>${tr0(b.don)} đơn</b>, tiền mỗi đơn ${tr1(b.moiDon)} tr`:''}. Có đơn trong <b>${b.ngayCo}</b> trên ${b.soNgay} ngày của tháng.`
+      : `<b>${tenTh(th)} chưa có đồng B2B nào</b> trong ${b.soNgay} ngày đã có số.`});
+  if(target){
+    const p=b.tien/target*100, thieu=target-b.tien;
+    dg.push({muc: denP(p),
+      tx: thieu>0
+        ? `So target tháng <b>${tr1(target)} tr</b>: đã có <b>${pc1(p)}</b>, còn thiếu <b>${tr1(thieu)} tr</b>${conNgay?` với ${conNgay} ngày còn lại`:''}.`
+        : `Đã vượt target tháng ${tr1(target)} tr, hơn <b>${tr1(-thieu)} tr</b>.`});
+  } else {
+    dg.push({muc:'', tx:`Chưa có target B2B cho ${tenTh(th)} trong bảng <b>muc_tieu</b> (loại <code>thang</code>, khoá <code>b2b</code>) nên màn này không chấm được đạt hay chưa.`});
+  }
+  if(bn && bn.soNgay){
+    const nhipNay=b.soNgay?b.tien/b.soNgay:0, nhipNen=bn.tien/bn.soNgay;
+    dg.push({muc: nhipNay>=nhipNen?'ok':'warn',
+      tx:`Nhịp mỗi ngày: <b>${tr1(nhipNay)} tr</b> ở ${tenTh(th)} so với <b>${tr1(nhipNen)} tr</b> ở ${tenTh(thN)} (${nhipNen?dauPC(nhipNay/nhipNen-1):'—'}). So nhịp mỗi ngày vì ${tenTh(th)} mới có ${b.soNgay} ngày.`});
+  }
+  if(to) dg.push({muc:'',
+    tx:`Đơn lớn nhất ${tenTh(th)}: <b>${tr1(to.tien)} tr</b> ngày ${THU_D[to.thu]} ${dmy(to.ngay)}${to.tien&&b.tien?` = ${pc1(to.tien/b.tien*100)} tiền B2B cả tháng`:''}. Một đơn chiếm phần lớn thì tháng sau không có đơn tương tự là tụt ngay.`});
+  if(maxTrong>=3) dg.push({muc: maxTrong>=7?'bad':'warn',
+    tx:`Dài nhất là <b>${maxTrong} ngày liền không có đơn B2B</b>, tính từ ${dmy(dauMax)}. B2B không tự tới; không có người gọi khách thì không có đơn.`});
+  const bamVaoQuanBan=quanDangBan.filter(c=>b.theoQuan[c] && b.theoQuan[c].tien>0.005);
+  if(bamVaoQuanBan.length) dg.push({muc:'bad',
+    tx:`⚠️ <b>Đơn B2B đang bấm vào quán đang bán</b>: ${bamVaoQuanBan.map(c=>`${c} ${tr1(b.theoQuan[c].tien)} tr`).join(' · ')}. Phải trừ ra trước khi đọc doanh thu quán đó, nếu không quán sẽ trông như đang tăng. Khối <b>đo đóng ${NT_QUAN}</b> ở Tổng quan đã tự trừ.`});
+  if(b.theoQuan[NT_QUAN] && b.theoQuan[NT_QUAN].tien>0.005 && !quanDangBan.includes(NT_QUAN))
+    dg.push({muc:'ok', tx:`${tr1(b.theoQuan[NT_QUAN].tien)} tr bấm vào <b>${NT_QUAN}</b> — quán đã đóng nên chỗ này chỉ là ô chứa B2B, không lẫn vào quán đang bán.`});
+  if(Math.abs(b.dtB2b-b.tien)>0.05) dg.push({muc:'warn',
+    tx:`Hai nguồn lệch nhau: cộng theo quán ra <b>${tr1(b.tien)} tr</b>, bảng <code>doanh_thu</code> kênh b2b ra <b>${tr1(b.dtB2b)} tr</b>, lệch ${tr1(Math.abs(b.dtB2b-b.tien))} tr. Chưa khớp thì đừng chốt số B2B của tháng.`});
+  if(b.thieuKenh) dg.push({muc:'warn',
+    tx:`<b>${b.thieuKenh} ngày</b> của ${tenTh(th)} chưa có số tách theo kênh nên tiền B2B của những ngày đó bằng 0 trên màn này — là <b>thiếu số</b>, không phải không có đơn.`});
+  if(!b.don && b.tien>0.005) dg.push({muc:'warn',
+    tx:`Có tiền B2B nhưng <b>chưa đếm được số đơn</b> (dòng cũ chưa tách bill theo kênh) nên không tính được tiền mỗi đơn.`});
+  dg.push({muc:'', tx:`Quán ghi trên đơn chỉ là <b>chỗ bấm trên iPOS</b>, không phải quán nấu hay quán giao. Luật và giá gói B2B ở <b>MEM-CLAUDE/b2b/NGUYEN_TAC_BAO_GIA.md</b>.`});
+
+  const hangNgay=x=>`<tr><td>${THU_D[x.thu]} ${dmy(x.ngay)}</td>
+    <td class="n"><b>${tr1(x.tien)}</b></td>
+    <td class="n">${x.don?tr0(x.don):'<span class="mute">—</span>'}</td>
+    <td class="n">${x.don?tr1(x.tien/x.don):'<span class="mute">—</span>'}</td>
+    <td>${Object.keys(x.theoQuan).filter(c=>x.theoQuan[c].tien>0.005).map(c=>
+      `${quanDangBan.includes(c)?'<b class="tx-bad">'+esc(c)+'</b>':esc(c)} ${tr1(x.theoQuan[c].tien)}`).join(' · ')||'<span class="mute">chưa tách được</span>'}</td></tr>`;
+
+  $('#main').innerHTML=`
+  <div class="view">
+  ${head('Số','B2B — khách doanh nghiệp','Tiền và số đơn B2B theo ngày, theo tháng, và đơn bấm vào quán nào. Sơ bộ, chưa đối soát kế toán.')}
+
+  <div class="card bl">
+    <div class="blr"><span class="bll">Tháng xem</span>
+      <div class="seg" id="segThB2b">${ths.map(t=>`<button type="button" data-t="${t}" class="${t===th?'on':''}">${tenTh(t)}</button>`).join('')}</div></div>
+    <p class="note" style="margin:8px 0 0">Màn này <b>luôn lấy cả ba quán</b>, không theo bộ lọc quán — vì câu hỏi ở đây là đơn B2B <b>bấm vào đâu</b>. Doanh thu khách lẻ từng quán xem ở mục <b>Doanh thu</b>.</p>
+  </div>
+
+  <div class="stats">
+    <div class="card stat hero"><div class="lb">Cộng dồn ${tenTh(th)} · ${b.soNgay} ngày có số</div>
+      <div class="v">${tr1(b.tien)} <small>tr</small></div>
+      <div class="c">${target?`Target ${tr1(target)} tr · <b>${pc1(b.tien/target*100)}</b>`:'Chưa có target B2B cho tháng này'}</div></div>
+    <div class="card stat"><div class="lb">Số đơn</div>
+      <div class="v">${b.don?tr0(b.don):'—'}</div>
+      <div class="c">Có đơn trong ${b.ngayCo} / ${b.soNgay} ngày</div></div>
+    <div class="card stat"><div class="lb">Tiền mỗi đơn</div>
+      <div class="v">${b.moiDon===null?'—':tr1(b.moiDon)} <small>tr</small></div>
+      <div class="c">${bn&&bn.moiDon?`${tenTh(thN)}: ${tr1(bn.moiDon)} tr`:'Chưa có nền tháng trước'}</div></div>
+    <div class="card stat"><div class="lb">Nhịp mỗi ngày</div>
+      <div class="v">${tr1(b.soNgay?b.tien/b.soNgay:0)} <small>tr</small></div>
+      <div class="c">${bn&&bn.soNgay?`${tenTh(thN)}: ${tr1(bn.tien/bn.soNgay)} tr mỗi ngày`:'Chưa có nền tháng trước'}</div></div>
+  </div>
+
+  ${veDanhGia('Đọc số B2B '+tenTh(th), 'Máy đọc số trên trang này rồi viết ra. Không có số nào gõ tay.', dg)}
+
+  <div class="card">
+    <div class="card-h"><div><h2>Tiền B2B từng ngày · ${tenTh(th)}</h2>
+      <p>Cột rỗng là ngày không có đơn. B2B vài đơn to nên biểu đồ gai, đó là bình thường.</p></div></div>
+    ${veCot(b.theoNgay.map(x=>({nhan:dmy(x.ngay).slice(0,5), gt:x.tien, mo:x.tien>0.005})), null, 150)}
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Từng đơn theo ngày · ${tenTh(th)}</h2>
+      <p>Chỉ hiện ngày có đơn. Quán in đỏ là <b>quán đang bán</b> — đơn bấm vào đó phải trừ ra khỏi doanh thu quán.</p></div></div>
+    ${coDon.length?`<div class="tbl"><table><thead><tr><th>Ngày</th><th class="n">Tiền (tr)</th>
+      <th class="n">Số đơn</th><th class="n">Mỗi đơn (tr)</th><th>Bấm vào quán</th></tr></thead>
+      <tbody>${coDon.map(hangNgay).join('')}</tbody></table></div>`
+      :'<div class="empty">Tháng này chưa có ngày nào có đơn B2B</div>'}
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Bấm vào quán nào · ${tenTh(th)}</h2>
+      <p>Chỗ ghi trên iPOS, không phải quán nấu. Đây là chỗ dễ làm đọc sai doanh thu quán nhất.</p></div></div>
+    ${Object.keys(b.theoQuan).length?`<div class="tbl"><table><thead><tr><th>Quán</th><th class="n">Tiền (tr)</th>
+      <th class="n">Số đơn</th><th class="n">Phần trong B2B</th><th>Quán này còn bán không</th></tr></thead><tbody>
+      ${CN.filter(c=>b.theoQuan[c]&&b.theoQuan[c].tien>0.005).map(c=>`<tr><td>${esc(c)}</td>
+        <td class="n"><b>${tr1(b.theoQuan[c].tien)}</b></td>
+        <td class="n">${b.theoQuan[c].don?tr0(b.theoQuan[c].don):'<span class="mute">—</span>'}</td>
+        <td class="n">${b.tien?pc1(b.theoQuan[c].tien/b.tien*100):'—'}</td>
+        <td class="${quanDangBan.includes(c)?'tx-bad':''}">${quanDangBan.includes(c)?'<b>Còn bán — phải trừ ra</b>':'Đã đóng, không lẫn vào quán nào'}</td></tr>`).join('')}
+      </tbody></table></div>`:'<div class="empty">Chưa tách được theo quán</div>'}
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>B2B từng tháng</h2>
+      <p>Để thấy B2B có đều hay chỉ nhảy theo dịp. Tháng đang chạy chưa đủ ngày nên xem cột nhịp mỗi ngày.</p></div></div>
+    <div class="tbl"><table><thead><tr><th>Tháng</th><th class="n">Tiền (tr)</th><th class="n">Số đơn</th>
+      <th class="n">Mỗi đơn (tr)</th><th class="n">Ngày có đơn</th><th class="n">Nhịp mỗi ngày (tr)</th></tr></thead><tbody>
+      ${[...moi].reverse().map(m=>`<tr${m.th===th?' style="background:var(--soft)"':''}><td>${tenTh(m.th)}</td>
+        <td class="n"><b>${tr1(m.tien)}</b></td>
+        <td class="n">${m.don?tr0(m.don):'<span class="mute">—</span>'}</td>
+        <td class="n">${m.moiDon===null?'<span class="mute">—</span>':tr1(m.moiDon)}</td>
+        <td class="n">${m.ngayCo} / ${m.soNgay}</td>
+        <td class="n">${tr1(m.soNgay?m.tien/m.soNgay:0)}</td></tr>`).join('')}
+      </tbody></table></div>
+  </div>
+  </div>`;
+
+  const sg=$('#segThB2b'); if(sg) sg.addEventListener('click',e=>{
+    const x=e.target.closest('button[data-t]'); if(!x) return; S.thB2b=x.dataset.t; veB2B(); });
 }
 
 /* ============ HIỆU QUẢ KÊNH BÁN ============ */
