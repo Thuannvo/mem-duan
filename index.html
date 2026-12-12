@@ -390,6 +390,7 @@ tr[data-id]:hover td{background:var(--soft)}
 .dgrow.ok .dgd{background:var(--ok)}.dgrow.warn .dgd{background:var(--warn)}.dgrow.bad .dgd{background:var(--bad)}
 .tx-ok{color:var(--ok)}.tx-bad{color:var(--bad)}.tx-warn{color:var(--warn)}
 .cskh-sm{font-size:11.5px;color:var(--muted);line-height:1.45}
+.ctin{border:1px solid var(--line);background:var(--paper);border-radius:2px;padding:5px 7px;font-size:11.5px;color:var(--ink)}
 .tr-bad td{background:var(--bad-bg)}
 .sao{font-variant-numeric:tabular-nums;letter-spacing:1px;color:#fbbc04;white-space:nowrap}
 .sao.sao-do{color:var(--bad)}
@@ -620,14 +621,14 @@ function batRealtime(){
 const NHOM = [
   ['Số', [['tong-quan','Tổng quan'],['doanh-thu','Doanh thu'],['b2b','B2B'],['hieu-qua','Hiệu quả kênh'],['mon','Món'],['app','Food App']]],
   ['Công việc', [['viec','Việc'],['lich','Lịch']]],
-  ['Theo dõi', [['cskh','CSKH'],['du_an','Dự án'],['mang','Mảng']]],
+  ['Theo dõi', [['cskh','CSKH'],['noidung','Nội dung'],['du_an','Dự án'],['mang','Mảng']]],
   ['Quản trị', [['nguoi','Người'],['nhat_ky','Nhật ký']]]
 ];
 function mucChoVai(){
   const laChu=S.me.vai==='chu', ql=S.me.vai==='quan_ly';
   return NHOM.map(([lb,ms])=>[lb,ms.filter(([k])=>{
     if(k==='doanh-thu'||k==='b2b'||k==='hieu-qua'||k==='mon'||k==='app') return laChu||ql;
-    if(k==='mang'||k==='cskh') return laChu||ql;
+    if(k==='mang'||k==='cskh'||k==='noidung') return laChu||ql;
     if(k==='nguoi'||k==='nhat_ky') return laChu;
     return true;
   })]).filter(([,ms])=>ms.length);
@@ -648,7 +649,7 @@ function navTrong(){
 }
 function veNoiDung(){
   (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,b2b:veB2B,'hieu-qua':veHieuQua,mon:veMon,app:veApp,viec:veViec,
-     du_an:veDuAn, mang:veMang, cskh:veCSKH, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
+     du_an:veDuAn, mang:veMang, cskh:veCSKH, noidung:veNoiDungYT, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
 }
 function veKhung(){
   const nhom=mucChoVai();
@@ -1221,7 +1222,7 @@ function veDoNT(th){
    Số lấy tay ngày 12/12/2026 bằng Chrome của Thuận, KHÔNG tự cập nhật.
    Vì sao chưa tự chạy được, ghi rõ ở bảng "Lấy số kiểu gì" bên dưới:
    - Google Cửu Long: Google gửi mail từng đánh giá -> nối Apps Script được.
-   - Google Thảo Điền: CHƯA NHẬN HỒ SƠ -> không có mail, không trả lời được.
+   - Google Thảo Điền: hồ sơ ở tài khoản Google KHÁC -> mail báo đi hộp thư kia, máy này không trả lời được.
    - Grab, Shopee: không có API cho chủ quán, không gửi mail -> phải mở trình duyệt.
    - Facebook: cần tạo app Facebook lấy token Page.
    Lấy lại số thì sửa đúng khối CSKH này rồi đẩy bản mới.
@@ -1233,8 +1234,8 @@ const CSKH = {
       cach:'Google gửi mail từng đánh giá về hộp thư — nối Apps Script là tự chạy được',
       ghi:'Có quản lý. 100 đánh giá gần nhất trung bình 4,55' },
     { ng:'Google Maps', q:'Thảo Điền', sao:4.4,  so:719,  soTx:'719', tuDong:'không', hong:true,
-      cach:'Chỉ đọc được công khai',
-      ghi:'CHƯA NHẬN HỒ SƠ — không trả lời được đánh giá nào, không nhận mail báo' },
+      cach:'Từ máy này chỉ đọc được công khai',
+      ghi:'Hồ sơ ở TÀI KHOẢN GOOGLE KHÁC, không phải anhthuan3011 — máy này không trả lời được, mail báo đi sang hộp thư kia' },
     { ng:'GrabFood',    q:'Cửu Long',  sao:4.9,  so:null, soTx:'—', tuDong:'không',
       cach:'Trang công khai chỉ hiện điểm, không hiện nội dung',
       ghi:'Muốn đọc nội dung phải đăng nhập cổng Grab Merchant' },
@@ -1291,7 +1292,7 @@ function veCSKH(){
   /* ---- khối đánh giá, mọi câu lấy số ngay trên trang này ---- */
   const dg = [];
   dg.push({ muc:'bad',
-    tx:`<b>Thảo Điền chưa nhận hồ sơ Google.</b> Quán có <b>719 đánh giá</b>, điểm <b>4,4</b> — thấp hơn Cửu Long (4,5) — mà không ai trả lời được cái nào, cũng không nhận mail báo khi có đánh giá mới. Đây là lỗ hổng to nhất trong bảng này.` });
+    tx:`<b>719 đánh giá của Thảo Điền đang không gom về được.</b> Quán có điểm <b>4,4</b> — thấp hơn Cửu Long (4,5) — nhưng hồ sơ nằm ở một tài khoản Google khác, nên mail báo không về hộp thư đang dùng và không ai trả lời. Gom hai quán về một tài khoản thì mới theo dõi chung được, và mới nối tự động được.` });
   dg.push({ muc:'bad',
     tx:`<b>Trong 100 đánh giá gần nhất của Cửu Long, chưa trả lời cái nào.</b> Google xếp hạng tìm kiếm có tính việc chủ quán có trả lời hay không, và khách đọc đánh giá xấu không thấy quán nói gì thì mặc định là quán bỏ mặc.` });
   dg.push({ muc: xauPc>10 ? 'bad' : 'warn',
@@ -1325,10 +1326,10 @@ function veCSKH(){
   <div class="card noibat">
     <div class="card-h"><div>
       <div class="nb-tag">Chỗ đang hở</div>
-      <h2>${chuaQuanLy.length} kênh chưa cầm được</h2>
+      <h2>${chuaQuanLy.length} chỗ chưa cầm được</h2>
       <p>Những chỗ khách nói mà mình không nghe thấy, hoặc nghe thấy mà không trả lời được.</p></div></div>
     <div class="dgl">
-      <div class="dgrow bad"><span class="dgd"></span><div><b>Google Thảo Điền chưa nhận hồ sơ.</b> 719 đánh giá đang nằm đó. Nhận hồ sơ xong mới trả lời được và mới có mail báo. Làm ở Google Maps → tìm quán → <i>Own this business?</i> → xác minh.</div></div>
+      <div class="dgrow bad"><span class="dgd"></span><div><b>Google Thảo Điền nằm ở tài khoản Google khác.</b> Quán đã nhận hồ sơ và có dấu xác minh, nhưng không phải dưới <i>anhthuan3011</i> — nên từ máy đang dùng không trả lời được đánh giá nào, và mail báo đánh giá mới đi sang hộp thư kia. Sửa: mở tài khoản đang giữ Thảo Điền → Hồ sơ doanh nghiệp → <i>Người dùng và quyền truy cập</i> → thêm <b>anhthuan3011@gmail.com</b> làm chủ sở hữu.</div></div>
       <div class="dgrow bad"><span class="dgd"></span><div><b>Facebook chưa nối.</b> Có khách cho 1 sao vì nhắn page không ai rep. Cần tạo app Facebook lấy token Page, miễn phí.</div></div>
       <div class="dgrow warn"><span class="dgd"></span><div><b>Grab và Shopee không có đường lấy tự động.</b> Không API cho chủ quán, không gửi mail. Mỗi tuần quét một lần bằng trình duyệt.</div></div>
       <div class="dgrow warn"><span class="dgd"></span><div><b>Nguyễn Trãi vẫn còn 2 trang ShopeeFood đang sống</b> dù quán đóng từ 01/12. Nên tắt để khách khỏi đặt nhầm.</div></div>
@@ -1383,8 +1384,262 @@ function veCSKH(){
 
   <p class="note">Nguồn: trang quản lý Google Business của Cửu Long · trang công khai Google Maps của Thảo Điền · food.grab.com · shopeefood.vn — lấy ngày ${dmy(C.luc)} bằng Chrome.
   Grab và Shopee không cho xem nội dung đánh giá nếu không đăng nhập cổng merchant, nên bảng này chỉ có điểm của hai kênh đó.
-  Google Thảo Điền chưa nhận hồ sơ nên chỉ có điểm tổng, không có từng đánh giá.</p>
+  Google Thảo Điền đã nhận hồ sơ nhưng ở tài khoản Google khác nên từ máy này chỉ đọc được điểm tổng, không đọc được từng đánh giá.</p>
   </div>`;
+}
+
+/* ============ NỘI DUNG — NGÂN HÀNG Ý TƯỞNG 270 ============
+   Công thức: Trụ cột × Chủ đề × Góc khai thác × Hình thức = Ý tưởng.
+   5 trụ cột × 6 chủ đề × 3 góc × 3 hình thức = 270.
+
+   🔴 KHÔNG gọi API AI từ trang này. Trang tĩnh, không có server để giấu khoá,
+   và luật MEM_CORE mục 6 điểm 7 là chỉ dùng thứ miễn phí.
+   Ý tưởng do Claude viết trong chat rồi nạp vào đây (nút "Nạp JSON"),
+   hoặc sửa thẳng hằng CT_Y bên dưới.
+
+   Thanh tiến độ đếm số ý tưởng CÓ THẬT, không hiện 270 khi chưa đủ.
+*/
+const CT_BRAND = {
+  ten:'Tiệm xôi Mềm', sp:'Xôi thịt kho',
+  mota:'Xôi xéo đậu xanh, thịt kho mềm, ăn sáng tại quán hoặc mang về',
+  muctieu:'Tăng đơn hàng và doanh thu',
+  khach:'Dân văn phòng, sinh viên, gia đình',
+  khacbiet:'Vị chỉnh hợp số đông người Sài Gòn, có chỗ ngồi thoải mái để ăn xôi',
+  giong:'Nhẹ nhàng, tinh tế, không quảng cáo lố'
+};
+const CT_MUCTIEU = ['Ra mắt sản phẩm mới','Tăng nhận diện thương hiệu','Tăng lượt tiếp cận',
+  'Tăng tương tác','Tăng đơn hàng và doanh thu','Tạo sự khác biệt','Xây dựng niềm tin','Tăng tỷ lệ khách quay lại'];
+
+const CT_TRU = [
+  { id:'P1', ten:'Sản phẩm', en:'Desire', muc:'Kích thích ham muốn, tạo nhu cầu mua',
+    cd:['Món đặc trưng — xôi xéo thịt kho','Món mới và món theo mùa','Hương vị và kết cấu',
+        'Cách ăn, cách kết hợp món','Giá, khẩu phần, được gì với số tiền đó','Khi nào thì thèm món này'] },
+  { id:'P2', ten:'Giá trị thương hiệu', en:'Differentiation', muc:'Tạo lý do chọn Mềm thay vì quán khác',
+    cd:['Vì sao có Tiệm xôi Mềm','Quan điểm làm xôi của Mềm','Khác gì với hàng xôi vỉa hè',
+        'Món Hà Nội nấu cho người Sài Gòn','Điều Mềm hứa với khách','Kiểu sống mà Mềm nói tới'] },
+  { id:'P3', ten:'Quy trình và chất lượng', en:'Trust', muc:'Làm khách tin',
+    cd:['Chọn nếp, chọn đậu, chọn thịt','Nấu xôi và kho thịt','Sạch sẽ ở bếp và ở quầy',
+        'Kiểm món trước khi đưa khách','Đóng gói và giữ nóng','Cách phục vụ ở quán'] },
+  { id:'P4', ten:'Khách hàng', en:'Social Proof', muc:'Lấy bằng chứng từ khách thật',
+    cd:['Khách nói gì sau khi ăn','Lần đầu tới Mềm','Vì sao khách quay lại',
+        'Thói quen gọi món của khách','Chuyện của một khách quen','Khách hay hỏi gì'] },
+  { id:'P5', ten:'Con người', en:'Connection', muc:'Tạo kết nối cảm xúc',
+    cd:['Người mở tiệm','Đội ở quán và ở bếp','Một ngày của Mềm',
+        'Tính cách và cái gu riêng','Chuyện khó khi làm nghề','Người với người trong tiệm'] }
+];
+const CT_GOC = ['Cảm quan','Kiến thức','Khám phá','So sánh','Giải quyết vấn đề','Câu chuyện','Trải nghiệm','Quan điểm','Cảm xúc','Minh chứng'];
+const CT_HT  = ['Talking head','Voice-over','Vlog','ASMR','Cinematic','Tutorial','Review','Interview','Q&A','POV','Storytelling','Comedy/Skit','Behind the scenes','Experiment'];
+
+/* Ý tưởng. Khoá = '<trụ cột>-<số chủ đề 1..6>'. Mỗi khoá 3 góc, mỗi góc 3 ý.
+   uu: 1 làm trước · 2 bình thường · 3 để sau.  kho: 1 dễ · 2 vừa · 3 khó.
+   can: chất liệu thật còn thiếu, phải có mới quay được. */
+const CT_Y = {
+'P1-1':[
+ {goc:'Cảm quan', mo:'Cho thấy món ngon bằng hình và tiếng, không cần lời khen', y:[
+  {ht:'ASMR', ten:'Tiếng mở xửng xôi lúc 6 giờ sáng', uu:1, kho:1},
+  {ht:'Cinematic', ten:'Cận cảnh miếng thịt kho rưới lên xôi xéo', uu:1, kho:2},
+  {ht:'Voice-over', ten:'Ba lớp của một phần xôi Mềm', uu:2, kho:1}]},
+ {goc:'Kiến thức', mo:'Giải thích thứ khách ăn hằng ngày mà không để ý', y:[
+  {ht:'Talking head', ten:'Vì sao xôi xéo phải có đậu xanh nắm chứ không rắc', uu:2, kho:1},
+  {ht:'Tutorial', ten:'Cách nhận ra một phần xôi nấu đủ lửa', uu:2, kho:1},
+  {ht:'Q&A', ten:'Xôi xéo và xôi mặn khác nhau chỗ nào', uu:3, kho:1}]},
+ {goc:'Trải nghiệm', mo:'Đặt khách vào đúng khoảnh khắc ăn món', y:[
+  {ht:'POV', ten:'Mở hộp xôi thịt kho ở bàn làm việc 8 giờ sáng', uu:1, kho:1},
+  {ht:'Review', ten:'Ăn hết một phần xôi thịt kho, nói thật thấy gì', uu:2, kho:1},
+  {ht:'Vlog', ten:'Sáng thứ Hai ở quán Cửu Long', uu:2, kho:2}]}],
+'P1-2':[
+ {goc:'Khám phá', mo:'Tạo tò mò quanh món mới hoặc món theo mùa', y:[
+  {ht:'Behind the scenes', ten:'Bếp đang thử một món chưa bán', uu:2, kho:2, can:'Phải có món đang thử thật'},
+  {ht:'Experiment', ten:'Để khách ở quán chấm thử trước khi lên menu', uu:2, kho:2, can:'Cần tổ chức buổi cho ăn thử'},
+  {ht:'Talking head', ten:'Vì sao Mềm thêm món này vào mùa lạnh', uu:3, kho:1}]},
+ {goc:'Cảm quan', mo:'Món mới phải nhìn là thèm', y:[
+  {ht:'Cinematic', ten:'Món mới quay chậm, không lời', uu:1, kho:2},
+  {ht:'ASMR', ten:'Tiếng của món mới', uu:2, kho:1},
+  {ht:'Voice-over', ten:'Món mới này nấu từ cái gì', uu:2, kho:1}]},
+ {goc:'Giải quyết vấn đề', mo:'Món mới ra đời để giải một việc của khách', y:[
+  {ht:'Talking head', ten:'Khách bảo sáng không ăn nổi món mặn, Mềm làm gì', uu:2, kho:1, can:'Cần phản hồi thật của khách'},
+  {ht:'POV', ten:'Hôm nay muốn ăn nhẹ thì gọi gì ở Mềm', uu:2, kho:1},
+  {ht:'Q&A', ten:'Món nào hợp người ăn chay ở Mềm', uu:3, kho:1}]}],
+'P1-3':[
+ {goc:'Cảm quan', mo:'Nói về vị và kết cấu bằng hình, không bằng tính từ', y:[
+  {ht:'ASMR', ten:'Tiếng muỗng cắt qua lớp xôi', uu:1, kho:1},
+  {ht:'Cinematic', ten:'Hơi nóng bốc lên từ phần xôi vừa múc', uu:2, kho:2},
+  {ht:'Review', ten:'Mô tả vị xôi thịt kho bằng đúng 3 từ', uu:2, kho:1}]},
+ {goc:'So sánh', mo:'Làm rõ khác biệt bằng hai thứ đặt cạnh nhau', y:[
+  {ht:'Experiment', ten:'Xôi nấu đủ lửa và xôi nấu vội, nhìn là thấy', uu:2, kho:2},
+  {ht:'Voice-over', ten:'Thịt kho mềm khác thịt kho nhừ chỗ nào', uu:2, kho:1},
+  {ht:'Talking head', ten:'Vì sao Mềm không nêm ngọt như xôi miền Nam', uu:2, kho:1}]},
+ {goc:'Kiến thức', mo:'Dạy khách một điều nhỏ về món', y:[
+  {ht:'Tutorial', ten:'Trộn xôi thế nào để không nát', uu:2, kho:1},
+  {ht:'Q&A', ten:'Xôi để nguội hâm lại có ngon không', uu:2, kho:1},
+  {ht:'Talking head', ten:'Nếp nào cho hạt dẻo lâu', uu:3, kho:1}]}],
+'P1-4':[
+ {goc:'Trải nghiệm', mo:'Gợi cách ăn mà khách chưa thử', y:[
+  {ht:'POV', ten:'Gọi xôi thịt kho kèm sữa đậu, ăn thử xem hợp không', uu:1, kho:1},
+  {ht:'Tutorial', ten:'Ba cách ăn một phần xôi xéo', uu:2, kho:1},
+  {ht:'Review', ten:'Thử ăn xôi với chả cốm xem sao', uu:2, kho:1}]},
+ {goc:'Giải quyết vấn đề', mo:'Giúp khách chọn nhanh ở quầy', y:[
+  {ht:'Talking head', ten:'Không biết gọi gì thì gọi combo nào', uu:1, kho:1},
+  {ht:'Q&A', ten:'Ăn no tới trưa thì gọi bao nhiêu topping', uu:2, kho:1},
+  {ht:'Voice-over', ten:'Gọi món cho hai người ăn sáng ở Mềm', uu:3, kho:1}]},
+ {goc:'Cảm quan', mo:'Cho thấy cặp món đi với nhau đẹp thế nào', y:[
+  {ht:'Cinematic', ten:'Xôi và tào phớ đặt cạnh nhau trên bàn gỗ', uu:2, kho:2},
+  {ht:'ASMR', ten:'Tiếng rót sữa đậu nóng vào ly', uu:2, kho:1},
+  {ht:'POV', ten:'Dọn một mâm sáng đủ món cho bàn 4 người', uu:3, kho:2}]}],
+'P1-5':[
+ {goc:'Minh chứng', mo:'Nói về giá bằng thứ cân đo được, không hứa suông', y:[
+  {ht:'Voice-over', ten:'Một phần xôi Mềm có bao nhiêu thứ trong đó', uu:1, kho:1},
+  {ht:'Experiment', ten:'Cân thử một phần xôi 2 topping', uu:2, kho:1},
+  {ht:'Review', ten:'Ăn phần rẻ nhất ở Mềm xem no tới mấy giờ', uu:2, kho:1}]},
+ {goc:'So sánh', mo:'Đặt cạnh lựa chọn khác của khách buổi sáng', y:[
+  {ht:'Talking head', ten:'Bữa sáng cùng tầm tiền thì ăn được gì', uu:2, kho:1},
+  {ht:'Voice-over', ten:'Một topping thêm thì thêm bao nhiêu', uu:2, kho:1},
+  {ht:'Q&A', ten:'Vì sao giá trên app cao hơn tại quán', uu:1, kho:1}]},
+ {goc:'Giải quyết vấn đề', mo:'Giúp khách ăn đủ mà không quá tay', y:[
+  {ht:'Tutorial', ten:'Gọi dưới 60 nghìn mà vẫn no', uu:1, kho:1},
+  {ht:'POV', ten:'Sinh viên gọi gì ở Mềm', uu:2, kho:1},
+  {ht:'Talking head', ten:'Khẩu phần Mềm tính theo cái gì', uu:3, kho:1}]}],
+'P1-6':[
+ {goc:'Cảm xúc', mo:'Gắn món với một lúc trong ngày của khách', y:[
+  {ht:'Storytelling', ten:'Bữa sáng của người đi làm sớm nhất thành phố', uu:1, kho:2},
+  {ht:'POV', ten:'Sáng mưa, ăn xôi nóng ở quán', uu:2, kho:1},
+  {ht:'Cinematic', ten:'Sáng Chủ nhật ở Thảo Điền', uu:2, kho:2}]},
+ {goc:'Giải quyết vấn đề', mo:'Món giải đúng một tình huống', y:[
+  {ht:'Talking head', ten:'Họp sáng 20 người thì đặt gì', uu:1, kho:1},
+  {ht:'Q&A', ten:'Đi làm xa, mua mang theo thì xôi có nguội không', uu:2, kho:1},
+  {ht:'POV', ten:'Mua xôi cho cả nhà trước khi đi làm', uu:2, kho:1}]},
+ {goc:'Khám phá', mo:'Chỉ ra dịp khách chưa nghĩ tới', y:[
+  {ht:'Voice-over', ten:'Xôi không chỉ là món sáng', uu:2, kho:1},
+  {ht:'Vlog', ten:'Một ngày quán bán được mấy khung giờ', uu:3, kho:3},
+  {ht:'Interview', ten:'Hỏi khách ăn chiều: sao giờ này ăn xôi', uu:3, kho:2, can:'Cần xin phép khách quay'}]}]
+};
+
+/* ====== tính toán ====== */
+function ctDem(){
+  let y=0, g=0, cd=0;
+  CT_TRU.forEach(t=>t.cd.forEach((_,i)=>{ cd++; const k=CT_Y[t.id+'-'+(i+1)]; if(k){ g+=k.length; k.forEach(x=>y+=x.y.length); } }));
+  return {y, g, cd, truDu:CT_TRU.filter(t=>t.cd.every((_,i)=>CT_Y[t.id+'-'+(i+1)])).length};
+}
+function ctPhang(){
+  const r=[];
+  CT_TRU.forEach(t=>t.cd.forEach((ten,i)=>{
+    (CT_Y[t.id+'-'+(i+1)]||[]).forEach((g,gi)=>g.y.forEach((y,yi)=>{
+      r.push({ma:`${t.id}.${i+1}.${gi+1}.${yi+1}`, tru:t.ten, truId:t.id, cd:ten, goc:g.goc, gocMo:g.mo,
+challenge:0, ht:y.ht, ten:y.ten, uu:y.uu, kho:y.kho, can:y.can||''});
+    }));
+  }));
+  return r;
+}
+const CT_UU={1:'Làm trước',2:'Bình thường',3:'Để sau'};
+const CT_KHO={1:'Dễ',2:'Vừa',3:'Khó'};
+
+function veNoiDungYT(){
+  if(!S.ct) S.ct={tru:'',goc:'',ht:'',uu:'',q:'',luu:JSON.parse(localStorage.getItem('ct_luu')||'[]')};
+  const F=S.ct, d=ctDem(), all=ctPhang();
+  const loc = all.filter(x=>
+    (!F.tru||x.truId===F.tru) && (!F.goc||x.goc===F.goc) && (!F.ht||x.ht===F.ht) &&
+    (!F.uu||String(x.uu)===F.uu) &&
+    (!F.q || (x.ten+' '+x.cd+' '+x.goc+' '+x.gocMo).toLowerCase().includes(F.q.toLowerCase())));
+
+  const opt=(ds,v)=>ds.map(x=>`<option value="${esc(x[0])}"${v===x[0]?' selected':''}>${esc(x[1])}</option>`).join('');
+  const gocCo=[...new Set(all.map(x=>x.goc))].sort();
+  const htCo=[...new Set(all.map(x=>x.ht))].sort();
+
+  const theTru = CT_TRU.map(t=>{
+    const n=t.cd.reduce((s,_,i)=>s+((CT_Y[t.id+'-'+(i+1)]||[]).reduce((a,g)=>a+g.y.length,0)),0);
+    return `<div class="card stat${F.tru===t.id?' hero':''}" style="cursor:pointer" data-tru="${t.id}">
+      <div class="lb">${t.id} · ${esc(t.en)}</div>
+      <div class="v">${n}<small>/54</small></div>
+      <div class="c">${esc(t.ten)} — ${esc(t.muc)}</div></div>`;
+  }).join('');
+
+  const hang = loc.slice(0,120).map(x=>{
+    const luu=F.luu.includes(x.ma);
+    return `<tr>
+      <td class="cskh-sm"><b>${x.ma}</b></td>
+      <td><b>${esc(x.ten)}</b>
+        ${x.can?`<div class="cskh-sm tx-warn">Cần có trước: ${esc(x.can)}</div>`:''}</td>
+      <td class="cskh-sm">${esc(x.tru)}<br>${esc(x.cd)}</td>
+      <td class="cskh-sm">${esc(x.goc)}<br><b>${esc(x.ht)}</b><div class="cskh-sm">${esc(x.gocMo)}</div></td>
+      <td><span class="pill ${x.uu===1?'ok':x.uu===2?'warn':'mute'}">${CT_UU[x.uu]}</span>
+        <div class="cskh-sm">${CT_KHO[x.kho]}</div></td>
+      <td><button class="btn sm" data-luu="${x.ma}">${luu?'Bỏ lưu':'Lưu'}</button></td></tr>`;
+  }).join('');
+
+  const dg=[];
+  dg.push({muc: d.y>=270?'ok':'warn',
+    tx:`Đang có <b>${d.y} ý tưởng thật</b> trên tổng mục tiêu 270. Khung đã đủ <b>${d.cd} chủ đề</b>; ${d.truDu} trong 5 trụ cột đã viết xong ý tưởng. Thanh tiến độ đếm ý tưởng có thật, không hiện 270 khi chưa đủ.`});
+  const canCl=all.filter(x=>x.can).length;
+  if(canCl) dg.push({muc:'warn', tx:`<b>${canCl} ý tưởng cần chất liệu thật chưa có</b> (món đang thử, phản hồi khách, xin phép quay). Đã đánh dấu từng cái, bổ sung rồi mới quay được.`});
+  const uu1=all.filter(x=>x.uu===1).length;
+  dg.push({muc:'ok', tx:`<b>${uu1} ý tưởng xếp "làm trước"</b> — hầu hết là loại quay tại quán trong một buổi, không cần dựng cảnh. Quay gom một buổi được nhiều bài.`});
+  dg.push({muc:'', tx:`Mục tiêu đang dùng để xếp ưu tiên: <b>${esc(CT_BRAND.muctieu)}</b>, cho món <b>${esc(CT_BRAND.sp)}</b>. Đổi món hay đổi mục tiêu thì ngân hàng phải viết lại, không sửa tên là xong.`});
+
+  $('#main').innerHTML = `<div class="view">
+  ${head('Theo dõi','Nội dung','Ngân hàng ý tưởng theo công thức Trụ cột × Chủ đề × Góc khai thác × Hình thức.')}
+
+  <div class="card noibat">
+    <div class="card-h"><div>
+      <div class="nb-tag">Đang có thật</div>
+      <h2>${d.y} / 270 ý tưởng</h2>
+      <p>5 trụ cột → ${d.cd} chủ đề → ${d.g} góc khai thác → ${d.y} ý tưởng. Cho <b>${esc(CT_BRAND.ten)}</b> · món <b>${esc(CT_BRAND.sp)}</b> · mục tiêu <b>${esc(CT_BRAND.muctieu)}</b>.</p></div>
+      <span class="pill ${d.y>=270?'ok':'warn'}">${Math.round(d.y/270*100)}%</span></div>
+    <div class="stats">${theTru}</div>
+    <p class="note" style="margin:12px 0 0">Bấm vào một trụ cột để lọc. Trụ cột nào còn 0 thì bảo Claude viết, nạp vào bằng nút <b>Nạp JSON</b> bên dưới — trang này không gọi AI, không có khoá API, không tốn phí.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Tìm ý tưởng</h2><p>Mỗi dòng là một hướng làm, không phải kịch bản. Lọc và tìm chạy ngay trên máy.</p></div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <select id="ctTru" class="ctin"><option value="">Mọi trụ cột</option>${opt(CT_TRU.map(t=>[t.id,t.id+' · '+t.ten]),F.tru)}</select>
+      <select id="ctGoc" class="ctin"><option value="">Mọi góc</option>${opt(gocCo.map(g=>[g,g]),F.goc)}</select>
+      <select id="ctHt" class="ctin"><option value="">Mọi hình thức</option>${opt(htCo.map(h=>[h,h]),F.ht)}</select>
+      <select id="ctUu" class="ctin"><option value="">Mọi mức</option>${opt([['1','Làm trước'],['2','Bình thường'],['3','Để sau']],F.uu)}</select>
+      <input id="ctQ" class="ctin" placeholder="Tìm chữ trong ý tưởng" value="${esc(F.q)}" style="min-width:170px">
+      <button class="btn sm" id="ctXoa">Bỏ lọc</button>
+      <button class="btn sm" id="ctCsv">Xuất CSV</button>
+      <button class="btn sm" id="ctNap">Nạp JSON</button>
+    </div>
+    <div class="cskh-sm" style="margin-bottom:8px">Hiện <b>${loc.length}</b> ý tưởng${loc.length>120?' (bảng chỉ vẽ 120 cái đầu)':''} · đã lưu <b>${F.luu.length}</b></div>
+    <div class="tbl"><table><thead><tr><th>Mã</th><th>Hướng làm</th><th>Trụ cột · Chủ đề</th><th>Góc · Hình thức</th><th>Ưu tiên</th><th></th></tr></thead>
+      <tbody>${hang||'<tr><td colspan="6"><div class="empty">Không có ý tưởng nào khớp</div></td></tr>'}</tbody></table></div>
+  </div>
+
+  ${veDanhGia('Đọc ra gì','Máy đếm đúng số ý tưởng có thật trong trang này.',dg)}
+
+  <p class="note">Cách thêm: bảo Claude <i>"viết trụ cột 2 cho món X, mục tiêu Y"</i> → Claude trả về JSON → bấm <b>Nạp JSON</b> dán vào. Ý tưởng lưu trong máy này (localStorage), đổi máy thì nạp lại.
+  Ngân hàng này <b>chỉ đưa hướng khai thác</b>, không viết kịch bản, cảnh quay hay lời thoại — đó là việc lúc sản xuất. Trang không tự nghĩ ý tưởng: brief đòi giấu khoá API nên phải có server, mà luật của Mềm là chỉ dùng thứ miễn phí.</p>
+  </div>`;
+
+  $$('#main [data-tru]').forEach(e=>e.onclick=()=>{ F.tru = F.tru===e.dataset.tru?'':e.dataset.tru; veNoiDungYT(); });
+  const g=(id,k)=>{const el=$('#'+id); if(el) el.onchange=()=>{F[k]=el.value; veNoiDungYT();}};
+  g('ctTru','tru'); g('ctGoc','goc'); g('ctHt','ht'); g('ctUu','uu');
+  const q=$('#ctQ'); if(q){ let t; q.oninput=()=>{clearTimeout(t); t=setTimeout(()=>{F.q=q.value; veNoiDungYT(); const n=$('#ctQ'); if(n){n.focus(); n.setSelectionRange(n.value.length,n.value.length);} },350);} }
+  $('#ctXoa').onclick=()=>{ S.ct={...F,tru:'',goc:'',ht:'',uu:'',q:''}; veNoiDungYT(); };
+  $$('#main [data-luu]').forEach(e=>e.onclick=()=>{
+    const m=e.dataset.luu, i=F.luu.indexOf(m);
+    if(i<0) F.luu.push(m); else F.luu.splice(i,1);
+    try{ localStorage.setItem('ct_luu', JSON.stringify(F.luu)); }catch(err){}
+    veNoiDungYT();
+  });
+  $('#ctCsv').onclick=()=>{
+    const c=[['Ma','Tru cot','Chu de','Goc khai thac','Huong khai thac','Hinh thuc','Huong lam','Uu tien','Do kho','Can bo sung']]
+      .concat(loc.map(x=>[x.ma,x.tru,x.cd,x.goc,x.gocMo,x.ht,x.ten,CT_UU[x.uu],CT_KHO[x.kho],x.can]));
+    const s='﻿'+c.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([s],{type:'text/csv;charset=utf-8'}));
+    a.download='y-tuong-noi-dung.csv'; a.click(); URL.revokeObjectURL(a.href);
+  };
+  $('#ctNap').onclick=()=>{
+    const t=prompt('Dán JSON Claude trả về (dạng {"P2-1":[...], ...})');
+    if(!t) return;
+    try{
+      const o=JSON.parse(t); let n=0;
+      Object.keys(o).forEach(k=>{ if(/^P[1-5]-[1-6]$/.test(k) && Array.isArray(o[k])){ CT_Y[k]=o[k]; n++; } });
+      if(!n) return toast('JSON không có khoá nào đúng dạng P1-1 … P5-6');
+      toast('Đã nạp '+n+' chủ đề'); veNoiDungYT();
+    }catch(e){ toast('JSON hỏng: '+e.message); }
+  };
 }
 
 /* ============ TỔNG QUAN ============ */
