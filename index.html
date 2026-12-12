@@ -1221,7 +1221,7 @@ function veDoNT(th){
    Số lấy tay ngày 12/12/2026 bằng Chrome của Thuận, KHÔNG tự cập nhật.
    Vì sao chưa tự chạy được, ghi rõ ở bảng "Lấy số kiểu gì" bên dưới:
    - Google Cửu Long: Google gửi mail từng đánh giá -> nối Apps Script được.
-   - Google Thảo Điền: CHƯA NHẬN HỒ SƠ -> không có mail, không trả lời được.
+   - Google Thảo Điền: hồ sơ ở tài khoản Google KHÁC -> mail báo đi hộp thư kia, máy này không trả lời được.
    - Grab, Shopee: không có API cho chủ quán, không gửi mail -> phải mở trình duyệt.
    - Facebook: cần tạo app Facebook lấy token Page.
    Lấy lại số thì sửa đúng khối CSKH này rồi đẩy bản mới.
@@ -1233,8 +1233,8 @@ const CSKH = {
       cach:'Google gửi mail từng đánh giá về hộp thư — nối Apps Script là tự chạy được',
       ghi:'Có quản lý. 100 đánh giá gần nhất trung bình 4,55' },
     { ng:'Google Maps', q:'Thảo Điền', sao:4.4,  so:719,  soTx:'719', tuDong:'không', hong:true,
-      cach:'Chỉ đọc được công khai',
-      ghi:'CHƯA NHẬN HỒ SƠ — không trả lời được đánh giá nào, không nhận mail báo' },
+      cach:'Từ máy này chỉ đọc được công khai',
+      ghi:'Hồ sơ ở TÀI KHOẢN GOOGLE KHÁC, không phải anhthuan3011 — máy này không trả lời được, mail báo đi sang hộp thư kia' },
     { ng:'GrabFood',    q:'Cửu Long',  sao:4.9,  so:null, soTx:'—', tuDong:'không',
       cach:'Trang công khai chỉ hiện điểm, không hiện nội dung',
       ghi:'Muốn đọc nội dung phải đăng nhập cổng Grab Merchant' },
@@ -1291,7 +1291,7 @@ function veCSKH(){
   /* ---- khối đánh giá, mọi câu lấy số ngay trên trang này ---- */
   const dg = [];
   dg.push({ muc:'bad',
-    tx:`<b>Thảo Điền chưa nhận hồ sơ Google.</b> Quán có <b>719 đánh giá</b>, điểm <b>4,4</b> — thấp hơn Cửu Long (4,5) — mà không ai trả lời được cái nào, cũng không nhận mail báo khi có đánh giá mới. Đây là lỗ hổng to nhất trong bảng này.` });
+    tx:`<b>719 đánh giá của Thảo Điền đang không gom về được.</b> Quán có điểm <b>4,4</b> — thấp hơn Cửu Long (4,5) — nhưng hồ sơ nằm ở một tài khoản Google khác, nên mail báo không về hộp thư đang dùng và không ai trả lời. Gom hai quán về một tài khoản thì mới theo dõi chung được, và mới nối tự động được.` });
   dg.push({ muc:'bad',
     tx:`<b>Trong 100 đánh giá gần nhất của Cửu Long, chưa trả lời cái nào.</b> Google xếp hạng tìm kiếm có tính việc chủ quán có trả lời hay không, và khách đọc đánh giá xấu không thấy quán nói gì thì mặc định là quán bỏ mặc.` });
   dg.push({ muc: xauPc>10 ? 'bad' : 'warn',
@@ -1325,10 +1325,10 @@ function veCSKH(){
   <div class="card noibat">
     <div class="card-h"><div>
       <div class="nb-tag">Chỗ đang hở</div>
-      <h2>${chuaQuanLy.length} kênh chưa cầm được</h2>
+      <h2>${chuaQuanLy.length} chỗ chưa cầm được</h2>
       <p>Những chỗ khách nói mà mình không nghe thấy, hoặc nghe thấy mà không trả lời được.</p></div></div>
     <div class="dgl">
-      <div class="dgrow bad"><span class="dgd"></span><div><b>Google Thảo Điền chưa nhận hồ sơ.</b> 719 đánh giá đang nằm đó. Nhận hồ sơ xong mới trả lời được và mới có mail báo. Làm ở Google Maps → tìm quán → <i>Own this business?</i> → xác minh.</div></div>
+      <div class="dgrow bad"><span class="dgd"></span><div><b>Google Thảo Điền nằm ở tài khoản Google khác.</b> Quán đã nhận hồ sơ và có dấu xác minh, nhưng không phải dưới <i>anhthuan3011</i> — nên từ máy đang dùng không trả lời được đánh giá nào, và mail báo đánh giá mới đi sang hộp thư kia. Sửa: mở tài khoản đang giữ Thảo Điền → Hồ sơ doanh nghiệp → <i>Người dùng và quyền truy cập</i> → thêm <b>anhthuan3011@gmail.com</b> làm chủ sở hữu.</div></div>
       <div class="dgrow bad"><span class="dgd"></span><div><b>Facebook chưa nối.</b> Có khách cho 1 sao vì nhắn page không ai rep. Cần tạo app Facebook lấy token Page, miễn phí.</div></div>
       <div class="dgrow warn"><span class="dgd"></span><div><b>Grab và Shopee không có đường lấy tự động.</b> Không API cho chủ quán, không gửi mail. Mỗi tuần quét một lần bằng trình duyệt.</div></div>
       <div class="dgrow warn"><span class="dgd"></span><div><b>Nguyễn Trãi vẫn còn 2 trang ShopeeFood đang sống</b> dù quán đóng từ 01/12. Nên tắt để khách khỏi đặt nhầm.</div></div>
@@ -1383,7 +1383,7 @@ function veCSKH(){
 
   <p class="note">Nguồn: trang quản lý Google Business của Cửu Long · trang công khai Google Maps của Thảo Điền · food.grab.com · shopeefood.vn — lấy ngày ${dmy(C.luc)} bằng Chrome.
   Grab và Shopee không cho xem nội dung đánh giá nếu không đăng nhập cổng merchant, nên bảng này chỉ có điểm của hai kênh đó.
-  Google Thảo Điền chưa nhận hồ sơ nên chỉ có điểm tổng, không có từng đánh giá.</p>
+  Google Thảo Điền đã nhận hồ sơ nhưng ở tài khoản Google khác nên từ máy này chỉ đọc được điểm tổng, không đọc được từng đánh giá.</p>
   </div>`;
 }
 
