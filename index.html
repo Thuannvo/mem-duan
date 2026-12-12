@@ -389,6 +389,10 @@ tr[data-id]:hover td{background:var(--soft)}
 .dgd{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--muted)}
 .dgrow.ok .dgd{background:var(--ok)}.dgrow.warn .dgd{background:var(--warn)}.dgrow.bad .dgd{background:var(--bad)}
 .tx-ok{color:var(--ok)}.tx-bad{color:var(--bad)}.tx-warn{color:var(--warn)}
+.cskh-sm{font-size:11.5px;color:var(--muted);line-height:1.45}
+.tr-bad td{background:var(--bad-bg)}
+.sao{font-variant-numeric:tabular-nums;letter-spacing:1px;color:#fbbc04;white-space:nowrap}
+.sao.sao-do{color:var(--bad)}
 /* ===== Bộ lọc, chip so sánh, bán kèm (04/12) ===== */
 .bl{margin-bottom:12px;display:grid;gap:10px}
 .blr{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -616,14 +620,14 @@ function batRealtime(){
 const NHOM = [
   ['Số', [['tong-quan','Tổng quan'],['doanh-thu','Doanh thu'],['b2b','B2B'],['hieu-qua','Hiệu quả kênh'],['mon','Món'],['app','Food App']]],
   ['Công việc', [['viec','Việc'],['lich','Lịch']]],
-  ['Theo dõi', [['du_an','Dự án'],['mang','Mảng']]],
+  ['Theo dõi', [['cskh','CSKH'],['du_an','Dự án'],['mang','Mảng']]],
   ['Quản trị', [['nguoi','Người'],['nhat_ky','Nhật ký']]]
 ];
 function mucChoVai(){
   const laChu=S.me.vai==='chu', ql=S.me.vai==='quan_ly';
   return NHOM.map(([lb,ms])=>[lb,ms.filter(([k])=>{
     if(k==='doanh-thu'||k==='b2b'||k==='hieu-qua'||k==='mon'||k==='app') return laChu||ql;
-    if(k==='mang') return laChu||ql;
+    if(k==='mang'||k==='cskh') return laChu||ql;
     if(k==='nguoi'||k==='nhat_ky') return laChu;
     return true;
   })]).filter(([,ms])=>ms.length);
@@ -644,7 +648,7 @@ function navTrong(){
 }
 function veNoiDung(){
   (({'tong-quan':veTongQuan,'doanh-thu':veDoanhThu,b2b:veB2B,'hieu-qua':veHieuQua,mon:veMon,app:veApp,viec:veViec,
-     du_an:veDuAn, mang:veMang, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
+     du_an:veDuAn, mang:veMang, cskh:veCSKH, lich:veLich, nguoi:veNguoi, nhat_ky:veNhatKy})[S.view] || veTongQuan)();
 }
 function veKhung(){
   const nhom=mucChoVai();
@@ -1210,6 +1214,176 @@ function veDoNT(th){
 
     <div class="dgl" style="margin-top:16px">${dg.map(x=>`<div class="dgrow ${x.muc}"><span class="dgd"></span><div>${x.tx}</div></div>`).join('')}</div>
     <p class="note" style="margin:12px 0 0">Cách đo và các mốc chấm: <b>MEM-CLAUDE/DO_DICH_CHUYEN_NT.md</b>. Nhiễu tính sống từ ${d.nh?d.nh.soNgay:0} ngày sạch của ${tenTh(d.nen)}, không gõ tay. Mọi số sơ bộ, chưa đối soát kế toán.</p>
+  </div>`;
+}
+
+/* ============ CSKH — ĐÁNH GIÁ KHÁCH GOM TỪ CÁC KÊNH ============
+   Số lấy tay ngày 12/12/2026 bằng Chrome của Thuận, KHÔNG tự cập nhật.
+   Vì sao chưa tự chạy được, ghi rõ ở bảng "Lấy số kiểu gì" bên dưới:
+   - Google Cửu Long: Google gửi mail từng đánh giá -> nối Apps Script được.
+   - Google Thảo Điền: CHƯA NHẬN HỒ SƠ -> không có mail, không trả lời được.
+   - Grab, Shopee: không có API cho chủ quán, không gửi mail -> phải mở trình duyệt.
+   - Facebook: cần tạo app Facebook lấy token Page.
+   Lấy lại số thì sửa đúng khối CSKH này rồi đẩy bản mới.
+*/
+const CSKH = {
+  luc: '2026-12-12',
+  nguon: [
+    { ng:'Google Maps', q:'Cửu Long',  sao:4.5,  so:1498, soTx:'1.498', tuDong:'gần được',
+      cach:'Google gửi mail từng đánh giá về hộp thư — nối Apps Script là tự chạy được',
+      ghi:'Có quản lý. 100 đánh giá gần nhất trung bình 4,55' },
+    { ng:'Google Maps', q:'Thảo Điền', sao:4.4,  so:719,  soTx:'719', tuDong:'không', hong:true,
+      cach:'Chỉ đọc được công khai',
+      ghi:'CHƯA NHẬN HỒ SƠ — không trả lời được đánh giá nào, không nhận mail báo' },
+    { ng:'GrabFood',    q:'Cửu Long',  sao:4.9,  so:null, soTx:'—', tuDong:'không',
+      cach:'Trang công khai chỉ hiện điểm, không hiện nội dung',
+      ghi:'Muốn đọc nội dung phải đăng nhập cổng Grab Merchant' },
+    { ng:'GrabFood',    q:'Thảo Điền', sao:4.8,  so:null, soTx:'—', tuDong:'không',
+      cach:'Trang công khai chỉ hiện điểm, không hiện nội dung',
+      ghi:'Muốn đọc nội dung phải đăng nhập cổng Grab Merchant' },
+    { ng:'ShopeeFood',  q:'Cửu Long',  sao:null, so:999,  soTx:'999+', tuDong:'không',
+      cach:'Trang công khai chỉ hiện số lượng theo bậc',
+      ghi:'Không có API cho chủ quán' },
+    { ng:'ShopeeFood',  q:'Thảo Điền', sao:null, so:100,  soTx:'100+', tuDong:'không',
+      cach:'Trang công khai chỉ hiện số lượng theo bậc',
+      ghi:'Ít hơn Cửu Long khoảng 10 lần' },
+    { ng:'Facebook',    q:'Cả 2 quán', sao:null, so:null, soTx:'chưa nối', tuDong:'được', hong:true,
+      cach:'Graph API với token Page — miễn phí, phải tạo app Facebook',
+      ghi:'Tin nhắn Messenger cần Facebook duyệt quyền, lâu hơn' }
+  ],
+  /* Google Cửu Long — 100 đánh giá gần nhất, đếm sao vàng trên trang quản lý */
+  ggCL: { tb100:4.55, pb:{5:80,4:9,3:4,2:0,1:7}, daTraLoi:0 },
+  /* 11 đánh giá từ 3 sao trở xuống trong 100 cái gần nhất */
+  xau: [
+    { t:'Phuong Pham Hoang',   s:3, n:'2 ngày',  v:'Không gian thoáng đẹp. Nhân viên nhiệt tình…' },
+    { t:'Tuấn Đặng',           s:1, n:'2 tuần',  v:'Quay lại lần 2 dịch vụ tệ hơn nhiều' },
+    { t:'Han Nguyen',          s:3, n:'4 tuần',  v:'Ko có gì đặc biệt, xôi ko ngon, bánh giò gói sẵn, nhân viên thờ ơ' },
+    { t:'079_Phùng_Trúc Quỳnh',s:1, n:'4 tuần',  v:'Tiệm coi lại ngày 15/11 nhân viên nấu đồ như nào nha tiệm ơi, trân châu ko có sợi dừa nào mà nó vón cái cục bột chưa chín luôn, tào phớ thì khét có mảng đen luôn' },
+    { t:'Trang Nguyễn Phương', s:1, n:'7 tuần',  v:'Nhắn tin qua page rất nhiều lần mong dc phản hồi nhma shop k rep, rất vô trách nhiệm ak' },
+    { t:'Khoa Tuấn',           s:1, n:'15 tuần', v:'Nhân viên thái độ, ngồi tại quán phải mua thêm đá vì chè quá ngọt' },
+    { t:'Thơ Nguyễn Ngọc',     s:1, n:'16 tuần', v:'Quán không biết kiểm soát chất lượng hay sao mà đưa cho khách ăn cái bịch hành phi cũ hôi dầu' },
+    { t:'Ace Vol',             s:1, n:'18 tuần', v:'Chất lượng món ăn dạo này có vẻ giảm…' },
+    { t:'Bảo Châu Trương Nữ',  s:3, n:'19 tuần', v:'ăn cũng ok' },
+    { t:'Kathy Huynh',         s:1, n:'21 tuần', v:'Đồ ăn cũng ổn, không gian quán ok. Duy chỉ có trải nghiệm dịch vụ thì làm mình hụt hẫng' },
+    { t:'ShareNumber Fb',      s:3, n:'22 tuần', v:'(không viết gì)' }
+  ],
+  /* Gom các đánh giá xấu theo chuyện khách phàn nàn. Mỗi cái đếm 1 lần, theo đúng chữ khách viết. */
+  nhom: [
+    { ten:'Nhân viên, thái độ phục vụ', n:4, ai:['Tuấn Đặng','Han Nguyen','Khoa Tuấn','Kathy Huynh'] },
+    { ten:'Chất lượng món sa sút',      n:4, ai:['Han Nguyen','079_Phùng_Trúc Quỳnh','Thơ Nguyễn Ngọc','Ace Vol'] },
+    { ten:'Không trả lời tin nhắn',     n:1, ai:['Trang Nguyễn Phương'] }
+  ]
+};
+
+function cskhSoSao(n){ return '★'.repeat(n) + '☆'.repeat(5-n); }
+
+function veCSKH(){
+  const C = CSKH;
+  const gg = C.nguon.filter(x=>x.ng==='Google Maps');
+  const tongGG = gg.reduce((s,x)=>s+x.so,0);
+  const tbGG = gg.reduce((s,x)=>s+x.sao*x.so,0)/tongGG;
+  const chuaQuanLy = C.nguon.filter(x=>x.hong);
+  const pb = C.ggCL.pb, tongPb = Object.values(pb).reduce((a,b)=>a+b,0);
+  const xauPc = (pb[1]+pb[2]+pb[3])/tongPb*100;
+
+  const cotSao = [5,4,3,2,1].map(s=>({nhan:s+'★', gt:pb[s], mo:s<=3}));
+
+  /* ---- khối đánh giá, mọi câu lấy số ngay trên trang này ---- */
+  const dg = [];
+  dg.push({ muc:'bad',
+    tx:`<b>Thảo Điền chưa nhận hồ sơ Google.</b> Quán có <b>719 đánh giá</b>, điểm <b>4,4</b> — thấp hơn Cửu Long (4,5) — mà không ai trả lời được cái nào, cũng không nhận mail báo khi có đánh giá mới. Đây là lỗ hổng to nhất trong bảng này.` });
+  dg.push({ muc:'bad',
+    tx:`<b>Trong 100 đánh giá gần nhất của Cửu Long, chưa trả lời cái nào.</b> Google xếp hạng tìm kiếm có tính việc chủ quán có trả lời hay không, và khách đọc đánh giá xấu không thấy quán nói gì thì mặc định là quán bỏ mặc.` });
+  dg.push({ muc: xauPc>10 ? 'bad' : 'warn',
+    tx:`<b>${pb[1]+pb[2]+pb[3]} trên ${tongPb} đánh giá gần nhất là từ 3 sao trở xuống (${pc1(xauPc)})</b>, trong đó <b>${pb[1]} cái 1 sao</b>. Điểm trung bình 100 cái gần nhất là ${C.ggCL.tb100} — vẫn cao, nhưng 1 sao không rải đều mà dồn vào hai chuyện lặp lại bên dưới.` });
+  const n1 = C.nhom[0], n2 = C.nhom[1];
+  dg.push({ muc:'bad',
+    tx:`<b>Hai chuyện khách nói đi nói lại: ${n1.ten.toLowerCase()} (${n1.n} lần) và ${n2.ten.toLowerCase()} (${n2.n} lần).</b> Đây là việc của quán và của bếp, không phải việc của marketing. Sửa được hai cái này thì phần lớn 1 sao biến mất.` });
+  dg.push({ muc:'warn',
+    tx:`<b>Một khách cho 1 sao chỉ vì nhắn tin qua page mà không ai trả lời.</b> Mất khách và mất điểm vì một việc không tốn tiền để sửa.` });
+  dg.push({ muc:'ok',
+    tx:`<b>Điểm trên app cao hơn hẳn Google:</b> GrabFood ${C.nguon[2].sao} và ${C.nguon[3].sao}. Khách đặt về nhà hài lòng hơn khách ngồi tại quán — hợp với các đánh giá xấu bên trên, vì hầu hết nói về chuyện xảy ra tại quán.` });
+  dg.push({ muc:'warn',
+    tx:`<b>ShopeeFood Thảo Điền chỉ hơn 100 đánh giá, Cửu Long hơn 999.</b> Chênh khoảng 10 lần, lệch xa hơn nhiều so với chênh doanh thu giữa hai quán — Thảo Điền đang mỏng trên Shopee.` });
+
+  const hangNguon = C.nguon.map(x=>`<tr${x.hong?' class="tr-bad"':''}>
+    <td><b>${esc(x.ng)}</b></td><td>${esc(x.q)}</td>
+    <td class="n">${x.sao!==null?`<b>${x.sao}</b>`:'—'}</td>
+    <td class="n">${esc(x.soTx)}</td>
+    <td><span class="pill ${x.tuDong==='được'?'ok':x.tuDong==='gần được'?'warn':'mute'}">${x.tuDong}</span></td>
+    <td class="cskh-sm">${esc(x.cach)}</td>
+    <td class="cskh-sm${x.hong?' tx-bad':''}">${esc(x.ghi)}</td></tr>`).join('');
+
+  const hangXau = C.xau.map(x=>`<tr>
+    <td class="n"><span class="sao${x.s<=2?' sao-do':''}">${cskhSoSao(x.s)}</span></td>
+    <td>${esc(x.t)}</td><td class="cskh-sm">${esc(x.n)} trước</td>
+    <td>${esc(x.v)}</td></tr>`).join('');
+
+  $('#main').innerHTML = `<div class="view">
+  ${head('Theo dõi','CSKH','Đánh giá khách gom từ Google Maps, GrabFood, ShopeeFood và Facebook. Số lấy tay ngày '+dmy(C.luc)+', chưa tự cập nhật.')}
+
+  <div class="card noibat">
+    <div class="card-h"><div>
+      <div class="nb-tag">Chỗ đang hở</div>
+      <h2>${chuaQuanLy.length} kênh chưa cầm được</h2>
+      <p>Những chỗ khách nói mà mình không nghe thấy, hoặc nghe thấy mà không trả lời được.</p></div></div>
+    <div class="dgl">
+      <div class="dgrow bad"><span class="dgd"></span><div><b>Google Thảo Điền chưa nhận hồ sơ.</b> 719 đánh giá đang nằm đó. Nhận hồ sơ xong mới trả lời được và mới có mail báo. Làm ở Google Maps → tìm quán → <i>Own this business?</i> → xác minh.</div></div>
+      <div class="dgrow bad"><span class="dgd"></span><div><b>Facebook chưa nối.</b> Có khách cho 1 sao vì nhắn page không ai rep. Cần tạo app Facebook lấy token Page, miễn phí.</div></div>
+      <div class="dgrow warn"><span class="dgd"></span><div><b>Grab và Shopee không có đường lấy tự động.</b> Không API cho chủ quán, không gửi mail. Mỗi tuần quét một lần bằng trình duyệt.</div></div>
+      <div class="dgrow warn"><span class="dgd"></span><div><b>Nguyễn Trãi vẫn còn 2 trang ShopeeFood đang sống</b> dù quán đóng từ 01/12. Nên tắt để khách khỏi đặt nhầm.</div></div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="card stat hero"><div class="lb">Điểm Google gộp 2 quán</div>
+      <div class="v">${tr1(tbGG)}</div>
+      <div class="c">${num(tongGG)} đánh giá · Cửu Long 4,5 · Thảo Điền 4,4</div></div>
+    <div class="card stat"><div class="lb">Đánh giá xấu chưa trả lời</div>
+      <div class="v tx-bad">${C.xau.length}</div>
+      <div class="c">Từ 3 sao trở xuống, trong 100 cái gần nhất của Cửu Long</div></div>
+    <div class="card stat"><div class="lb">Đã trả lời</div>
+      <div class="v tx-bad">${C.ggCL.daTraLoi}<small>/100</small></div>
+      <div class="c">Chưa trả lời đánh giá nào trong 100 cái gần nhất</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Từng kênh, từng quán</h2>
+      <p>Cột “tự động” nói kênh đó có lấy số được mà không cần ai mở trình duyệt hay không.</p></div></div>
+    <div class="tbl"><table><thead><tr><th>Kênh</th><th>Quán</th><th class="n">Điểm</th><th class="n">Số đánh giá</th>
+      <th>Tự động</th><th>Lấy số kiểu gì</th><th>Ghi chú</th></tr></thead>
+      <tbody>${hangNguon}</tbody></table></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Phân bố sao — Google Cửu Long</h2>
+      <p>100 đánh giá gần nhất. Cột đỏ là từ 3 sao trở xuống.</p></div>
+      <span class="pill ${xauPc>10?'bad':'warn'}">${pc1(xauPc)} là đánh giá xấu</span></div>
+    ${veCot(cotSao, null, 170)}
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Khách phàn nàn chuyện gì</h2>
+      <p>Gom ${C.xau.length} đánh giá xấu theo đúng chữ khách viết. Một đánh giá có thể nằm ở hai nhóm.</p></div></div>
+    <div class="tbl"><table><thead><tr><th>Chuyện</th><th class="n">Số lần</th><th>Ai nói</th></tr></thead><tbody>
+      ${C.nhom.map(x=>`<tr><td><b>${esc(x.ten)}</b></td><td class="n"><b>${x.n}</b></td>
+        <td class="cskh-sm">${x.ai.map(esc).join(' · ')}</td></tr>`).join('')}
+    </tbody></table></div>
+  </div>
+
+  <div class="card">
+    <div class="card-h"><div><h2>Cần trả lời</h2>
+      <p>${C.xau.length} đánh giá từ 3 sao trở xuống của Cửu Long, mới nhất lên trên. Chưa cái nào được trả lời.</p></div>
+      <a class="btn sm" href="https://www.google.com/search?q=Ti%E1%BB%87m+x%C3%B4i+M%E1%BB%81m+-+CN+C%E1%BB%ADu+Long" target="_blank" rel="noopener">Mở trang trả lời</a></div>
+    <div class="tbl"><table><thead><tr><th>Sao</th><th>Khách</th><th>Khi nào</th><th>Khách viết</th></tr></thead>
+      <tbody>${hangXau}</tbody></table></div>
+  </div>
+
+  ${veDanhGia('Đọc ra gì', 'Máy đọc đúng các số trên trang này rồi viết. Không có số nào gõ tay.', dg)}
+
+  <p class="note">Nguồn: trang quản lý Google Business của Cửu Long · trang công khai Google Maps của Thảo Điền · food.grab.com · shopeefood.vn — lấy ngày ${dmy(C.luc)} bằng Chrome.
+  Grab và Shopee không cho xem nội dung đánh giá nếu không đăng nhập cổng merchant, nên bảng này chỉ có điểm của hai kênh đó.
+  Google Thảo Điền chưa nhận hồ sơ nên chỉ có điểm tổng, không có từng đánh giá.</p>
   </div>`;
 }
 
